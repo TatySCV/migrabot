@@ -1,5 +1,6 @@
 
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+
 import {
   ReactFlow,
   Background,
@@ -18,18 +19,84 @@ import {
   X,
   Settings2,
   AlertCircle,
+  ClipboardCheck,
 } from 'lucide-react'
 
 import FlowToolbar from './FlowToolbar'
+import FlowValidationPanel from './FlowValidationPanel'
+
 import { initialNodes, initialEdges } from '../data/initialFlow'
+import { validateFlow } from '../utils/validateFlow'
+
+import StartNode from './nodes/StartNode'
+import QuestionNode from './nodes/QuestionNode'
+import AnswerNode from './nodes/AnswerNode'
+import ConditionNode from './nodes/ConditionNode'
+
+const nodeTypes = {
+  start: StartNode,
+  question: QuestionNode,
+  answer: AnswerNode,
+  condition: ConditionNode,
+}
+
+const preparedNodes = initialNodes.map((node) => {
+  const typeById = {
+    'start-1': 'start',
+    'question-1': 'question',
+    'answer-1': 'answer',
+    'condition-1': 'condition',
+  }
+
+  return {
+    ...node,
+    type: typeById[node.id] || node.type,
+    data: {
+      ...node.data,
+      content: node.data.content || '',
+
+      ...(node.id === 'question-1' && {
+        alternatives: (node.data.alternatives || []).map(
+          (alternative, index) =>
+            typeof alternative === 'string'
+              ? {
+                  id: `alternative-${Date.now()}-${index}`,
+                  label: alternative,
+                }
+              : alternative
+        ),
+      }),
+
+      ...(node.id === 'condition-1' && {
+        conditions: node.data.conditions || [
+          { id: 'condition-yes', label: 'Sí' },
+          { id: 'condition-no', label: 'No' },
+        ],
+      }),
+    },
+  }
+})
+
+const preparedEdges = initialEdges
 
 function FlowEditor() {
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes)
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges)
+  const [nodes, setNodes, onNodesChange] =
+    useNodesState(preparedNodes)
+
+  const [edges, setEdges, onEdgesChange] =
+    useEdgesState(preparedEdges)
+
   const [selectedNodeId, setSelectedNodeId] = useState(null)
+  const [selectedEdgeId, setSelectedEdgeId] = useState(null)
+  const [showValidation, setShowValidation] = useState(false)
 
   const selectedNode = nodes.find(
     (node) => node.id === selectedNodeId
+  )
+
+  const validation = useMemo(
+    () => validateFlow(nodes, edges),
+    [nodes, edges]
   )
 
   const onConnect = useCallback(
@@ -38,8 +105,12 @@ function FlowEditor() {
         addEdge(
           {
             ...connection,
+            id: `edge-${Date.now()}`,
             animated: true,
-            style: { stroke: '#1e3a8a', strokeWidth: 2 },
+            style: {
+              stroke: '#1e3a8a',
+              strokeWidth: 2,
+            },
           },
           currentEdges
         )
@@ -57,16 +128,11 @@ function FlowEditor() {
         condition: 'Nueva condición',
       }
 
-      const nodeTypes = {
-        start: 'input',
-        question: 'default',
-        answer: 'output',
-        condition: 'default',
-      }
+      const timestamp = Date.now()
 
       const newNode = {
-        id: `${type}-${Date.now()}`,
-        type: nodeTypes[type],
+        id: `${type}-${timestamp}`,
+        type,
         position: {
           x: 150 + (nodes.length % 3) * 80,
           y: 100 + nodes.length * 70,
@@ -74,18 +140,40 @@ function FlowEditor() {
         data: {
           label: nodeLabels[type],
           content: '',
-          alternatives: type === 'question' ? ['Nueva alternativa'] : [],
+
+          ...(type === 'question' && {
+            alternatives: [
+              {
+                id: `alternative-${timestamp}`,
+                label: 'Nueva alternativa',
+              },
+            ],
+          }),
+
+          ...(type === 'condition' && {
+            conditions: [
+              { id: `condition-yes-${timestamp}`, label: 'Sí' },
+              { id: `condition-no-${timestamp}`, label: 'No' },
+            ],
+          }),
         },
       }
 
       setNodes((currentNodes) => [...currentNodes, newNode])
       setSelectedNodeId(newNode.id)
+      setSelectedEdgeId(null)
     },
     [nodes.length, setNodes]
   )
 
   const onNodeClick = useCallback((_, node) => {
     setSelectedNodeId(node.id)
+    setSelectedEdgeId(null)
+  }, [])
+
+  const onEdgeClick = useCallback((_, edge) => {
+    setSelectedEdgeId(edge.id)
+    setSelectedNodeId(null)
   }, [])
 
   const updateNodeData = (field, value) => {
@@ -105,7 +193,7 @@ function FlowEditor() {
   }
 
   const deleteSelectedNode = () => {
-    if (!selectedNode || selectedNode.id === 'start-1') return
+    if (!selectedNode || selectedNode.type === 'start') return
 
     setNodes((currentNodes) =>
       currentNodes.filter((node) => node.id !== selectedNodeId)
@@ -123,11 +211,14 @@ function FlowEditor() {
   }
 
   const duplicateSelectedNode = () => {
-    if (!selectedNode) return
+    if (!selectedNode || selectedNode.type === 'start') return
+
+    const timestamp = Date.now()
+    const newId = `${selectedNode.type}-${timestamp}`
 
     const duplicatedNode = {
       ...selectedNode,
-      id: `${selectedNode.type}-${Date.now()}`,
+      id: newId,
       position: {
         x: selectedNode.position.x + 60,
         y: selectedNode.position.y + 60,
@@ -135,60 +226,158 @@ function FlowEditor() {
       selected: false,
       data: {
         ...selectedNode.data,
-        alternatives: [...(selectedNode.data.alternatives || [])],
+
+        alternatives: selectedNode.data.alternatives
+          ? selectedNode.data.alternatives.map(
+              (alternative, index) => ({
+                ...alternative,
+                id: `alternative-${timestamp}-${index}`,
+              })
+            )
+          : undefined,
+
+        conditions: selectedNode.data.conditions
+          ? selectedNode.data.conditions.map(
+              (condition, index) => ({
+                ...condition,
+                id: `condition-${timestamp}-${index}`,
+              })
+            )
+          : undefined,
       },
     }
 
-    setNodes((currentNodes) => [
-      ...currentNodes,
-      duplicatedNode,
-    ])
-
-    setSelectedNodeId(duplicatedNode.id)
+    setNodes((currentNodes) => [...currentNodes, duplicatedNode])
+    setSelectedNodeId(newId)
   }
 
-  const updateAlternative = (index, value) => {
-    const alternatives = [
-      ...(selectedNode.data.alternatives || []),
-    ]
-
-    alternatives[index] = value
+  const updateAlternative = (id, value) => {
+    const alternatives = selectedNode.data.alternatives.map(
+      (alternative) =>
+        alternative.id === id
+          ? { ...alternative, label: value }
+          : alternative
+    )
 
     updateNodeData('alternatives', alternatives)
   }
 
   const addAlternative = () => {
-    const alternatives = [
-      ...(selectedNode.data.alternatives || []),
-      'Nueva alternativa',
-    ]
+    const newAlternative = {
+      id: `alternative-${Date.now()}`,
+      label: 'Nueva alternativa',
+    }
 
-    updateNodeData('alternatives', alternatives)
+    updateNodeData('alternatives', [
+      ...selectedNode.data.alternatives,
+      newAlternative,
+    ])
   }
 
-  const removeAlternative = (index) => {
-    const alternatives = selectedNode.data.alternatives.filter(
-      (_, currentIndex) => currentIndex !== index
+  const removeAlternative = (id) => {
+    setEdges((currentEdges) =>
+      currentEdges.filter(
+        (edge) =>
+          edge.source !== selectedNodeId ||
+          edge.sourceHandle !== id
+      )
     )
 
-    updateNodeData('alternatives', alternatives)
+    updateNodeData(
+      'alternatives',
+      selectedNode.data.alternatives.filter(
+        (alternative) => alternative.id !== id
+      )
+    )
   }
+
+  const updateCondition = (id, value) => {
+    const conditions = selectedNode.data.conditions.map(
+      (condition) =>
+        condition.id === id
+          ? { ...condition, label: value }
+          : condition
+    )
+
+    updateNodeData('conditions', conditions)
+  }
+
+  const addCondition = () => {
+    const newCondition = {
+      id: `condition-${Date.now()}`,
+      label: 'Nueva condición',
+    }
+
+    updateNodeData('conditions', [
+      ...selectedNode.data.conditions,
+      newCondition,
+    ])
+  }
+
+  const removeCondition = (id) => {
+    setEdges((currentEdges) =>
+      currentEdges.filter(
+        (edge) =>
+          edge.source !== selectedNodeId ||
+          edge.sourceHandle !== id
+      )
+    )
+
+    updateNodeData(
+      'conditions',
+      selectedNode.data.conditions.filter(
+        (condition) => condition.id !== id
+      )
+    )
+  }
+
+  const deleteSelectedEdge = () => {
+    if (!selectedEdgeId) return
+
+    setEdges((currentEdges) =>
+      currentEdges.filter((edge) => edge.id !== selectedEdgeId)
+    )
+
+    setSelectedEdgeId(null)
+  }
+
+  const isStartNode = selectedNode?.type === 'start'
 
   return (
     <div className="flex h-[calc(100vh-80px)] min-h-[600px] overflow-hidden rounded-xl border border-border bg-white">
 
       <FlowToolbar onAddNode={onAddNode} />
 
-      {/* Lienzo */}
       <div className="relative min-w-0 flex-1 bg-slate-50">
+
+        <button
+          type="button"
+          onClick={() => setShowValidation((current) => !current)}
+          className="absolute left-4 top-4 z-10 flex items-center gap-2 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-semibold text-primary shadow-sm transition hover:bg-slate-50"
+        >
+          <ClipboardCheck size={18} />
+          Validar flujo
+
+          {validation.errors.length > 0 && (
+            <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">
+              {validation.errors.length}
+            </span>
+          )}
+        </button>
+
         <ReactFlow
           nodes={nodes}
           edges={edges}
+          nodeTypes={nodeTypes}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           onNodeClick={onNodeClick}
-          onPaneClick={() => setSelectedNodeId(null)}
+          onEdgeClick={onEdgeClick}
+          onPaneClick={() => {
+            setSelectedNodeId(null)
+            setSelectedEdgeId(null)
+          }}
           fitView
           deleteKeyCode={null}
           defaultEdgeOptions={{
@@ -201,23 +390,24 @@ function FlowEditor() {
         >
           <Background color="#cbd5e1" gap={20} />
           <Controls />
-
-          <MiniMap
-            nodeStrokeWidth={3}
-            zoomable
-            pannable
-          />
+          <MiniMap nodeStrokeWidth={3} zoomable pannable />
         </ReactFlow>
+
+        {showValidation && (
+          <FlowValidationPanel
+            validation={validation}
+            onClose={() => setShowValidation(false)}
+          />
+        )}
+
       </div>
 
-      {/* Panel de propiedades */}
       {selectedNode && (
         <aside className="flex w-80 shrink-0 flex-col border-l border-border bg-white">
 
           <div className="flex items-center justify-between border-b border-border p-5">
             <div className="flex items-center gap-2">
               <Settings2 size={20} className="text-primary" />
-
               <h2 className="font-semibold text-primary">
                 Propiedades
               </h2>
@@ -239,15 +429,8 @@ function FlowEditor() {
               <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
                 Tipo de nodo
               </p>
-
               <p className="mt-2 text-sm font-medium capitalize text-primary">
-                {selectedNode.id === 'start-1'
-                  ? 'Inicio'
-                  : selectedNode.data.alternatives
-                    ? 'Pregunta'
-                    : selectedNode.type === 'output'
-                      ? 'Respuesta'
-                      : 'Elemento del flujo'}
+                {selectedNode.type}
               </p>
             </div>
 
@@ -282,7 +465,7 @@ function FlowEditor() {
               />
             </div>
 
-            {selectedNode.data.alternatives && (
+            {selectedNode.type === 'question' && (
               <div>
                 <div className="mb-3 flex items-center justify-between">
                   <label className="text-sm font-semibold text-primary">
@@ -299,37 +482,82 @@ function FlowEditor() {
                 </div>
 
                 <div className="space-y-2">
-                  {selectedNode.data.alternatives.map(
-                    (alternative, index) => (
-                      <div key={index} className="flex gap-2">
-                        <input
-                          type="text"
-                          value={alternative}
-                          onChange={(event) =>
-                            updateAlternative(index, event.target.value)
-                          }
-                          className="min-w-0 flex-1 rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-primary"
-                        />
+                  {selectedNode.data.alternatives.map((alternative) => (
+                    <div key={alternative.id} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={alternative.label}
+                        onChange={(event) =>
+                          updateAlternative(
+                            alternative.id,
+                            event.target.value
+                          )
+                        }
+                        className="min-w-0 flex-1 rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-primary"
+                      />
 
-                        <button
-                          type="button"
-                          onClick={() => removeAlternative(index)}
-                          className="rounded-lg p-2 text-red-500 hover:bg-red-50"
-                          aria-label="Eliminar alternativa"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    )
-                  )}
+                      <button
+                        type="button"
+                        onClick={() => removeAlternative(alternative.id)}
+                        className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                        aria-label="Eliminar alternativa"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
 
-            {selectedNode.id === 'start-1' && (
+            {selectedNode.type === 'condition' && (
+              <div>
+                <div className="mb-3 flex items-center justify-between">
+                  <label className="text-sm font-semibold text-primary">
+                    Salidas de condición
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={addCondition}
+                    className="text-xs font-semibold text-primary hover:underline"
+                  >
+                    + Agregar
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {selectedNode.data.conditions.map((condition) => (
+                    <div key={condition.id} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={condition.label}
+                        onChange={(event) =>
+                          updateCondition(
+                            condition.id,
+                            event.target.value
+                          )
+                        }
+                        className="min-w-0 flex-1 rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-primary"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => removeCondition(condition.id)}
+                        className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                        aria-label="Eliminar condición"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {isStartNode && (
               <div className="flex gap-2 rounded-lg bg-amber-50 p-3 text-amber-800">
                 <AlertCircle size={18} className="shrink-0" />
-
                 <p className="text-xs leading-relaxed">
                   El nodo inicial está protegido y no puede eliminarse.
                 </p>
@@ -341,7 +569,8 @@ function FlowEditor() {
             <button
               type="button"
               onClick={duplicateSelectedNode}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-primary hover:bg-slate-50"
+              disabled={isStartNode}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-primary hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Copy size={17} />
               Duplicar nodo
@@ -350,7 +579,7 @@ function FlowEditor() {
             <button
               type="button"
               onClick={deleteSelectedNode}
-              disabled={selectedNode.id === 'start-1'}
+              disabled={isStartNode}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-50 px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Trash2 size={17} />
@@ -359,6 +588,43 @@ function FlowEditor() {
           </div>
         </aside>
       )}
+
+      {selectedEdgeId && (
+        <aside className="flex w-80 shrink-0 flex-col border-l border-border bg-white">
+          <div className="flex items-center justify-between border-b border-border p-5">
+            <h2 className="font-semibold text-primary">
+              Conexión seleccionada
+            </h2>
+
+            <button
+              type="button"
+              onClick={() => setSelectedEdgeId(null)}
+              className="rounded-lg p-2 text-text-muted hover:bg-slate-100"
+              aria-label="Cerrar propiedades"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="flex-1 p-5">
+            <p className="text-sm text-text-muted">
+              Puedes eliminar esta conexión sin afectar los nodos.
+            </p>
+          </div>
+
+          <div className="border-t border-border p-4">
+            <button
+              type="button"
+              onClick={deleteSelectedEdge}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-50 px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-100"
+            >
+              <Trash2 size={17} />
+              Eliminar conexión
+            </button>
+          </div>
+        </aside>
+      )}
+
     </div>
   )
 }
