@@ -1,19 +1,21 @@
-
-import { useState } from 'react'
+import { useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { MessageCircle } from 'lucide-react'
 
 import ServiceCard from './ServiceCard'
 import { getFlows } from '../../admin/flows/services/flowStorage'
 
 function ServiceSection() {
-  const [selectedFlow, setSelectedFlow] = useState(null)
+  const navigate = useNavigate()
 
-  const publishedFlows = getFlows().filter(
-    (flow) => flow.status === 'published'
-  )
+  const publishedFlows = useMemo(() => {
+    return getFlows().filter(
+      (flow) => flow.status === 'published'
+    )
+  }, [])
 
-  const handleFlowClick = (flow) => {
-    setSelectedFlow(flow)
+  const handleFlowClick = (flowId) => {
+    navigate(`/orientacion/${flowId}`)
   }
 
   return (
@@ -45,7 +47,7 @@ function ServiceSection() {
                 icon={MessageCircle}
                 title={flow.name}
                 description={flow.description}
-                onClick={() => handleFlowClick(flow)}
+                onClick={() => handleFlowClick(flow.id)}
               />
             ))}
           </div>
@@ -63,39 +65,6 @@ function ServiceSection() {
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-text-muted">
               Actualmente no hay flujos de orientación publicados.
               Vuelve a consultar más adelante.
-            </p>
-          </div>
-        )}
-
-        {selectedFlow && (
-          <div className="mt-6 rounded-xl border border-primary/20 bg-primary/5 p-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-                  Orientación seleccionada
-                </p>
-
-                <h3 className="mt-1 font-semibold text-primary">
-                  {selectedFlow.name}
-                </h3>
-
-                <p className="mt-1 text-sm text-text-muted">
-                  {selectedFlow.description}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSelectedFlow(null)}
-                className="self-start text-sm font-medium text-primary hover:underline sm:self-center"
-              >
-                Cambiar selección
-              </button>
-            </div>
-
-            <p className="mt-4 border-t border-primary/10 pt-3 text-xs text-text-muted">
-              La conexión con la conversación guiada de este flujo
-              se implementará en la siguiente etapa.
             </p>
           </div>
         )}
