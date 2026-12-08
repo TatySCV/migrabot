@@ -1,9 +1,12 @@
 
-import { Navigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 function ProtectedRoute({ children, allowedRoles }) {
+  const navigate = useNavigate()
+
   const {
     isAuthenticated,
     isAdmin,
@@ -11,6 +14,24 @@ function ProtectedRoute({ children, allowedRoles }) {
     loading,
     signOut,
   } = useAuth()
+
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleSignOut() {
+    setLoggingOut(true)
+    setError('')
+
+    const result = await signOut()
+
+    if (!result.success) {
+      setError('No fue posible cerrar la sesión. Inténtalo nuevamente.')
+      setLoggingOut(false)
+      return
+    }
+
+    navigate('/login', { replace: true })
+  }
 
   if (loading) {
     return (
@@ -44,12 +65,19 @@ function ProtectedRoute({ children, allowedRoles }) {
             administrador del sistema.
           </p>
 
+          {error && (
+            <p className="mt-4 text-sm text-red-600" role="alert">
+              {error}
+            </p>
+          )}
+
           <button
             type="button"
-            onClick={signOut}
-            className="mt-6 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white transition hover:bg-primary-light"
+            onClick={handleSignOut}
+            disabled={loggingOut}
+            className="mt-6 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white transition hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Cerrar sesión
+            {loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
           </button>
         </section>
       </main>
@@ -75,10 +103,10 @@ function ProtectedRoute({ children, allowedRoles }) {
 
           <button
             type="button"
-            onClick={() => window.history.back()}
+            onClick={() => navigate('/admin', { replace: true })}
             className="mt-6 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white transition hover:bg-primary-light"
           >
-            Volver
+            Volver al panel
           </button>
         </section>
       </main>

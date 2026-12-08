@@ -4,11 +4,11 @@ import {
   LayoutDashboard,
   Workflow,
   FolderTree,
-  BookOpen,
   Inbox,
   ExternalLink,
   ShieldCheck,
 } from 'lucide-react'
+import { useAuth } from '../../auth/context/AuthContext'
 
 const navigation = [
   {
@@ -16,25 +16,35 @@ const navigation = [
     path: '/admin',
     icon: LayoutDashboard,
     end: true,
+    allowedRoles: ['super_admin', 'editor', 'support'],
   },
   {
     name: 'Flujos',
     path: '/admin/flows',
     icon: Workflow,
+    allowedRoles: ['super_admin'],
   },
   {
     name: 'Categorías',
     path: '/admin/categories',
     icon: FolderTree,
+    allowedRoles: ['super_admin'],
   },
   {
     name: 'Solicitudes de atención',
     path: '/admin/support',
     icon: Inbox,
+    allowedRoles: ['super_admin', 'editor', 'support'],
   },
 ]
 
 function AdminSidebar() {
+  const { role } = useAuth()
+
+  const visibleNavigation = navigation.filter((item) =>
+    item.allowedRoles.includes(role)
+  )
+
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-border bg-white lg:flex">
 
@@ -60,7 +70,7 @@ function AdminSidebar() {
           Gestión
         </p>
 
-        {navigation.map((item) => {
+        {visibleNavigation.map((item) => {
           const Icon = item.icon
 
           return (

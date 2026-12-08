@@ -18,52 +18,63 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          {/* Acceso público */}
           <Route path="/" element={<HomePage />} />
-
           <Route path="/login" element={<LoginPage />} />
-
           <Route
             path="/update-password"
             element={<UpdatePasswordPage />}
           />
 
+          {/* Resumen: todos los roles */}
           <Route
             path="/admin"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute
+                allowedRoles={['super_admin', 'editor', 'support']}
+              >
                 <AdminPage />
               </ProtectedRoute>
             }
           />
 
-          <Route
-            path="/admin/flows"
-            element={
-              <ProtectedRoute>
-                <FlowsPage />
-              </ProtectedRoute>
-            }
-          />
-
+          {/* Categorías: solo superadministrador */}
           <Route
             path="/admin/categories"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={['super_admin']}>
                 <CategoriesPage />
               </ProtectedRoute>
             }
           />
 
+          {/* Flujos: solo superadministrador */}
+          <Route
+            path="/admin/flows"
+            element={
+              <ProtectedRoute allowedRoles={['super_admin']}>
+                <FlowsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Solicitudes: superadministrador, editor y soporte */}
           <Route
             path="/admin/support"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute
+                allowedRoles={['super_admin', 'editor', 'support']}
+              >
                 <SupportPage />
               </ProtectedRoute>
             }
           />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* Rutas desconocidas */}
+          <Route
+            path="*"
+            element={<Navigate to="/" replace />}
+          />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

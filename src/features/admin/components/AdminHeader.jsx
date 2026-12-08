@@ -7,6 +7,7 @@ import { useAuth } from '../../auth/context/AuthContext'
 function AdminHeader() {
   const navigate = useNavigate()
   const { user, profile, signOut } = useAuth()
+
   const [loggingOut, setLoggingOut] = useState(false)
   const [error, setError] = useState('')
 
@@ -14,15 +15,21 @@ function AdminHeader() {
     setLoggingOut(true)
     setError('')
 
-    const result = await signOut()
+    try {
+      const result = await signOut()
 
-    if (!result.success) {
-      setError('No fue posible cerrar la sesión. Inténtalo nuevamente.')
+      if (!result.success) {
+        setError('No fue posible cerrar la sesión. Inténtalo nuevamente.')
+        setLoggingOut(false)
+        return
+      }
+
+      navigate('/login', { replace: true })
+    } catch (err) {
+      console.error('Error al cerrar sesión:', err)
+      setError('Ocurrió un error al cerrar la sesión.')
       setLoggingOut(false)
-      return
     }
-
-    navigate('/login', { replace: true })
   }
 
   const displayName =
@@ -81,7 +88,11 @@ function AdminHeader() {
             title="Cerrar sesión"
             className="rounded-lg p-2 text-text-muted transition-colors hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <LogOut size={19} />
+            {loggingOut ? (
+              <span className="text-xs">...</span>
+            ) : (
+              <LogOut size={19} />
+            )}
           </button>
         </div>
       </div>
