@@ -1,5 +1,38 @@
 
 import AdminLayout from './components/AdminLayout'
+import {
+  GitBranch,
+  CheckCircle2,
+  Folder,
+  Clock3,
+} from 'lucide-react'
+
+const stats = [
+  {
+    label: 'Flujos creados',
+    value: 0,
+    icon: GitBranch,
+    iconColor: 'text-slate-500',
+  },
+  {
+    label: 'Flujos publicados',
+    value: 0,
+    icon: CheckCircle2,
+    iconColor: 'text-green-600',
+  },
+  {
+    label: 'Categorías',
+    value: 0,
+    icon: Folder,
+    iconColor: 'text-blue-600',
+  },
+  {
+    label: 'Solicitudes pendientes',
+    value: 0,
+    icon: Clock3,
+    iconColor: 'text-orange-600',
+  },
+]
 
 function AdminPage() {
   return (
@@ -15,42 +48,33 @@ function AdminPage() {
           </p>
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-border bg-white p-6">
-            <p className="text-sm text-text-muted">
-              Flujos creados
-            </p>
-            <p className="mt-3 text-3xl font-bold text-primary">
-              0
-            </p>
-          </div>
+        <div className="grid grid-cols-2 gap-4 sm:gap-5 xl:grid-cols-4">
+          {stats.map((stat) => {
+            const Icon = stat.icon
 
-          <div className="rounded-xl border border-border bg-white p-6">
-            <p className="text-sm text-text-muted">
-              Flujos publicados
-            </p>
-            <p className="mt-3 text-3xl font-bold text-primary">
-              0
-            </p>
-          </div>
+            return (
+              <div
+                key={stat.label}
+                className="rounded-2xl border border-border bg-white p-4 sm:p-6"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm sm:text-base text-text-muted">
+                    {stat.label}
+                  </p>
 
-          <div className="rounded-xl border border-border bg-white p-6">
-            <p className="text-sm text-text-muted">
-              Categorías
-            </p>
-            <p className="mt-3 text-3xl font-bold text-primary">
-              0
-            </p>
-          </div>
+                  <Icon
+                    size={24}
+                    strokeWidth={2}
+                    className={`shrink-0 ${stat.iconColor}`}
+                  />
+                </div>
 
-          <div className="rounded-xl border border-border bg-white p-6">
-            <p className="text-sm text-text-muted">
-              Solicitudes pendientes
-            </p>
-            <p className="mt-3 text-3xl font-bold text-primary">
-              0
-            </p>
-          </div>
+                <p className="mt-4 text-3xl font-bold text-primary">
+                  {stat.value}
+                </p>
+              </div>
+            )
+          })}
         </div>
       </section>
     </AdminLayout>
