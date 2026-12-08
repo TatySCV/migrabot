@@ -10,10 +10,18 @@ import {
   saveFlows,
 } from '../flows/services/flowStorage'
 
+const emptyMetadata = {
+  name: '',
+  description: '',
+  category: '',
+}
+
 function FlowsPage() {
   const [flows, setFlows] = useState(() => getFlows())
   const [currentView, setCurrentView] = useState('list')
   const [selectedFlowId, setSelectedFlowId] = useState(null)
+  const [metadata, setMetadata] = useState(emptyMetadata)
+  const [editorSession, setEditorSession] = useState(0)
 
   const selectedFlow = flows.find(
     (flow) => flow.id === selectedFlowId
@@ -21,12 +29,21 @@ function FlowsPage() {
 
   const handleCreate = () => {
     setSelectedFlowId(null)
-    setCurrentView('editor')
+    setMetadata(emptyMetadata)
+    setEditorSession((current) => current + 1)
+    setCurrentView('details')
   }
 
   const handleEdit = (flow) => {
     setSelectedFlowId(flow.id)
-    setCurrentView('editor')
+
+    setMetadata({
+      name: flow.name || '',
+      description: flow.description || '',
+      category: flow.category || '',
+    })
+
+    setCurrentView('details')
   }
 
   const handleViewVersions = (flow) => {
@@ -34,15 +51,32 @@ function FlowsPage() {
     setCurrentView('versions')
   }
 
+  const handleMetadataChange = (event) => {
+    const { name, value } = event.target
+
+    setMetadata((current) => ({
+      ...current,
+      [name]: value,
+    }))
+  }
+
+  const handleMetadataSubmit = (event) => {
+    event.preventDefault()
+    setCurrentView('editor')
+  }
+
   const handleSaveFlow = ({ nodes, edges }) => {
+    const updatedAt = new Date().toISOString().slice(0, 10)
+
     const updatedFlows = selectedFlow
       ? flows.map((flow) =>
           flow.id === selectedFlow.id
             ? {
                 ...flow,
+                ...metadata,
                 nodes,
                 edges,
-                updatedAt: new Date().toISOString().slice(0, 10),
+                updatedAt,
               }
             : flow
         )
@@ -50,12 +84,10 @@ function FlowsPage() {
           ...flows,
           {
             id: `flow-${Date.now()}`,
-            name: 'Nuevo flujo',
-            description: 'Nuevo recorrido conversacional.',
-            category: 'Sin categoría',
+            ...metadata,
             status: 'draft',
             version: 1,
-            updatedAt: new Date().toISOString().slice(0, 10),
+            updatedAt,
             nodes,
             edges,
             versions: [],
@@ -70,18 +102,19 @@ function FlowsPage() {
     }
 
     setFlows(updatedFlows)
-
-    if (!selectedFlow) {
-      setSelectedFlowId(updatedFlows[updatedFlows.length - 1].id)
-    }
-
     window.alert('Flujo guardado correctamente.')
+    setSelectedFlowId(null)
     setCurrentView('list')
   }
 
-  const handleBack = () => {
+  const handleBackToList = () => {
     setCurrentView('list')
     setSelectedFlowId(null)
+    setMetadata(emptyMetadata)
+  }
+
+  const handleBackToDetails = () => {
+    setCurrentView('details')
   }
 
   return (
@@ -96,28 +129,135 @@ function FlowsPage() {
           />
         )}
 
-        {currentView === 'editor' && (
-          <>
-            <div className="mb-6">
+        {currentView === 'details' && (
+          <div className="max-w-3xl space-y-6">
+            <div>
               <button
                 type="button"
-                onClick={handleBack}
+                onClick={handleBackToList}
                 className="mb-4 text-sm font-medium text-primary hover:underline"
               >
                 ← Volver a los flujos
               </button>
 
               <h1 className="text-2xl font-bold text-primary">
-                {selectedFlow ? 'Editar flujo' : 'Crear flujo'}
+                {selectedFlow ? 'Editar información del flujo' : 'Crear flujo'}
               </h1>
 
               <p className="mt-2 text-sm text-text-muted">
-                Diseña y conecta los recorridos conversacionales de Migrabot.
+                Define la información general del recorrido conversacional.
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleMetadataSubmit}
+              className="space-y-5 rounded-xl border border-border bg-white p-6"
+            >
+              <div>
+                <label
+                  htmlFor="flow-name"
+                  className="mb-2 block text-sm font-medium text-text"
+                >
+                  Nombre del flujo
+                </label>
+
+                <input
+                  id="flow-name"
+                  name="name"
+                  type="text"
+                  value={metadata.name}
+                  onChange={handleMetadataChange}
+                  placeholder="Ej. Documentación migratoria"
+                  required
+                  maxLength={100}
+                  className="w-full rounded-lg border border-border px-4 py-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="flow-description"
+                  className="mb-2 block text-sm font-medium text-text"
+                >
+                  Descripción
+                </label>
+
+                <textarea
+                  id="flow-description"
+                  name="description"
+                  value={metadata.description}
+                  onChange={handleMetadataChange}
+                  placeholder="Describe brevemente qué orientación entregará este flujo."
+                  required
+                  maxLength={300}
+                  rows={4}
+                  className="w-full resize-y rounded-lg border border-border px-4 py-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="flow-category"
+                  className="mb-2 block text-sm font-medium text-text"
+                >
+                  Categoría
+                </label>
+
+                <input
+                  id="flow-category"
+                  name="category"
+                  type="text"
+                  value={metadata.category}
+                  onChange={handleMetadataChange}
+                  placeholder="Ej. Documentación"
+                  required
+                  maxLength={80}
+                  className="w-full rounded-lg border border-border px-4 py-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
+                />
+              </div>
+
+              <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={handleBackToList}
+                  className="rounded-lg border border-border px-5 py-2.5 text-sm font-medium text-text transition hover:bg-background"
+                >
+                  Cancelar
+                </button>
+
+                <button
+                  type="submit"
+                  className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white transition hover:bg-primary-light"
+                >
+                  Continuar al editor
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {currentView === 'editor' && (
+          <>
+            <div className="mb-6">
+              <button
+                type="button"
+                onClick={handleBackToDetails}
+                className="mb-4 text-sm font-medium text-primary hover:underline"
+              >
+                ← Volver a los datos del flujo
+              </button>
+
+              <h1 className="text-2xl font-bold text-primary">
+                Editor de flujo
+              </h1>
+
+              <p className="mt-2 text-sm text-text-muted">
+                {metadata.name} — {metadata.category}
               </p>
             </div>
 
             <FlowEditor
-              key={selectedFlow?.id || 'new-flow'}
+              key={selectedFlow?.id || `new-flow-${editorSession}`}
               initialNodes={selectedFlow?.nodes}
               initialEdges={selectedFlow?.edges}
               onSave={handleSaveFlow}
@@ -129,7 +269,7 @@ function FlowsPage() {
           <div className="space-y-5">
             <button
               type="button"
-              onClick={handleBack}
+              onClick={handleBackToList}
               className="text-sm font-medium text-primary hover:underline"
             >
               ← Volver a los flujos
