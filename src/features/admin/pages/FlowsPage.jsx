@@ -93,6 +93,48 @@ function FlowsPage() {
     window.alert('Flujo eliminado correctamente.')
   }
 
+  const handleTogglePublish = (flow) => {
+    const isPublished = flow.status === 'published'
+    const nextStatus = isPublished ? 'draft' : 'published'
+
+    const action = isPublished
+      ? 'retirar de publicación'
+      : 'publicar'
+
+    const confirmed = window.confirm(
+      `¿Estás segura de que deseas ${action} el flujo "${flow.name}"?`
+    )
+
+    if (!confirmed) return
+
+    const updatedAt = new Date().toISOString().slice(0, 10)
+
+    const updatedFlows = flows.map((item) =>
+      item.id === flow.id
+        ? {
+            ...item,
+            status: nextStatus,
+            updatedAt,
+          }
+        : item
+    )
+
+    const saved = saveFlows(updatedFlows)
+
+    if (!saved) {
+      window.alert('No fue posible actualizar el estado del flujo.')
+      return
+    }
+
+    setFlows(updatedFlows)
+
+    window.alert(
+      nextStatus === 'published'
+        ? 'Flujo publicado correctamente.'
+        : 'El flujo dejó de estar publicado.'
+    )
+  }
+
   const handleMetadataChange = (event) => {
     const { name, value } = event.target
 
@@ -193,6 +235,7 @@ function FlowsPage() {
             onEdit={handleEdit}
             onViewVersions={handleViewVersions}
             onDelete={handleDelete}
+            onTogglePublish={handleTogglePublish}
           />
         )}
 

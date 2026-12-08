@@ -1,5 +1,12 @@
 
-import { Pencil, History, Plus, Trash2 } from 'lucide-react'
+import {
+  Pencil,
+  History,
+  Plus,
+  Trash2,
+  Globe,
+  EyeOff,
+} from 'lucide-react'
 
 function FlowsList({
   flows,
@@ -7,6 +14,7 @@ function FlowsList({
   onEdit,
   onViewVersions,
   onDelete,
+  onTogglePublish,
   categories,
 }) {
   const getCategoryName = (flow) => {
@@ -29,8 +37,7 @@ function FlowsList({
   }
 
   return (
-    <div className="space-y-5 min-w-0">
-      {/* Encabezado */}
+    <div className="min-w-0 space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-primary">
@@ -52,10 +59,11 @@ function FlowsList({
         </button>
       </div>
 
-      {/* Vista móvil: tarjetas */}
+      {/* Vista móvil */}
       <div className="grid gap-3 lg:hidden">
         {flows.map((flow) => {
           const status = getStatus(flow)
+          const published = flow.status === 'published'
 
           return (
             <article
@@ -82,18 +90,14 @@ function FlowsList({
 
               <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3">
                 <div className="min-w-0">
-                  <p className="text-xs text-text-muted">
-                    Categoría
-                  </p>
+                  <p className="text-xs text-text-muted">Categoría</p>
                   <p className="mt-1 break-words text-sm font-medium text-text">
                     {getCategoryName(flow)}
                   </p>
                 </div>
 
                 <div>
-                  <p className="text-xs text-text-muted">
-                    Versión
-                  </p>
+                  <p className="text-xs text-text-muted">Versión</p>
                   <p className="mt-1 text-sm font-medium text-text">
                     v{flow.version}
                   </p>
@@ -109,7 +113,20 @@ function FlowsList({
                 </div>
               </div>
 
-              <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-3">
+              <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+                <button
+                  type="button"
+                  onClick={() => onTogglePublish(flow)}
+                  className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                    published
+                      ? 'border-amber-200 text-amber-700 hover:bg-amber-50'
+                      : 'border-green-200 text-green-700 hover:bg-green-50'
+                  }`}
+                >
+                  {published ? <EyeOff size={16} /> : <Globe size={16} />}
+                  {published ? 'Retirar' : 'Publicar'}
+                </button>
+
                 <button
                   type="button"
                   onClick={() => onEdit(flow)}
@@ -151,24 +168,16 @@ function FlowsList({
         )}
       </div>
 
-      {/* Vista escritorio: tabla */}
+      {/* Vista escritorio */}
       <div className="hidden overflow-hidden rounded-xl border border-border bg-white lg:block">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[750px] text-left text-sm">
+          <table className="w-full min-w-[850px] text-left text-sm">
             <thead className="border-b border-border bg-background text-text-muted">
               <tr>
-                <th className="px-5 py-4 font-medium">
-                  Nombre del flujo
-                </th>
-                <th className="px-5 py-4 font-medium">
-                  Categoría
-                </th>
-                <th className="px-5 py-4 font-medium">
-                  Estado
-                </th>
-                <th className="px-5 py-4 font-medium">
-                  Versión
-                </th>
+                <th className="px-5 py-4 font-medium">Nombre del flujo</th>
+                <th className="px-5 py-4 font-medium">Categoría</th>
+                <th className="px-5 py-4 font-medium">Estado</th>
+                <th className="px-5 py-4 font-medium">Versión</th>
                 <th className="px-5 py-4 font-medium">
                   Última modificación
                 </th>
@@ -181,6 +190,7 @@ function FlowsList({
             <tbody className="divide-y divide-border">
               {flows.map((flow) => {
                 const status = getStatus(flow)
+                const published = flow.status === 'published'
 
                 return (
                   <tr
@@ -219,6 +229,28 @@ function FlowsList({
 
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onTogglePublish(flow)}
+                          title={published ? 'Retirar publicación' : 'Publicar flujo'}
+                          aria-label={
+                            published
+                              ? `Retirar publicación de ${flow.name}`
+                              : `Publicar ${flow.name}`
+                          }
+                          className={`rounded-lg p-2 transition ${
+                            published
+                              ? 'text-amber-600 hover:bg-amber-50'
+                              : 'text-green-700 hover:bg-green-50'
+                          }`}
+                        >
+                          {published ? (
+                            <EyeOff size={17} />
+                          ) : (
+                            <Globe size={17} />
+                          )}
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => onEdit(flow)}
