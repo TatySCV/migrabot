@@ -1,7 +1,22 @@
 
-import { Pencil, History, Plus } from 'lucide-react'
+import { Pencil, History, Plus, Trash2 } from 'lucide-react'
 
-function FlowsList({ flows, onCreate, onEdit, onViewVersions }) {
+function FlowsList({
+  flows,
+  onCreate,
+  onEdit,
+  onViewVersions,
+  onDelete,
+  categories,
+}) {
+  const getCategoryName = (flow) => {
+    const category = categories.find(
+      (item) => item.id === flow.categoryId
+    )
+
+    return category?.name || flow.category || 'Sin categoría'
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -40,7 +55,10 @@ function FlowsList({ flows, onCreate, onEdit, onViewVersions }) {
 
             <tbody className="divide-y divide-border">
               {flows.map((flow) => (
-                <tr key={flow.id} className="transition hover:bg-background/60">
+                <tr
+                  key={flow.id}
+                  className="transition hover:bg-background/60"
+                >
                   <td className="px-5 py-4">
                     <p className="font-semibold text-primary">
                       {flow.name}
@@ -51,7 +69,7 @@ function FlowsList({ flows, onCreate, onEdit, onViewVersions }) {
                   </td>
 
                   <td className="px-5 py-4 text-text">
-                    {flow.category}
+                    {getCategoryName(flow)}
                   </td>
 
                   <td className="px-5 py-4">
@@ -62,7 +80,9 @@ function FlowsList({ flows, onCreate, onEdit, onViewVersions }) {
                           : 'bg-amber-100 text-amber-700'
                       }`}
                     >
-                      {flow.status === 'published' ? 'Publicado' : 'Borrador'}
+                      {flow.status === 'published'
+                        ? 'Publicado'
+                        : 'Borrador'}
                     </span>
                   </td>
 
@@ -80,6 +100,7 @@ function FlowsList({ flows, onCreate, onEdit, onViewVersions }) {
                         type="button"
                         onClick={() => onEdit(flow)}
                         title="Editar flujo"
+                        aria-label={`Editar ${flow.name}`}
                         className="rounded-lg p-2 text-text-muted transition hover:bg-blue-50 hover:text-blue-700"
                       >
                         <Pencil size={17} />
@@ -89,9 +110,20 @@ function FlowsList({ flows, onCreate, onEdit, onViewVersions }) {
                         type="button"
                         onClick={() => onViewVersions(flow)}
                         title="Ver versiones"
+                        aria-label={`Ver versiones de ${flow.name}`}
                         className="rounded-lg p-2 text-text-muted transition hover:bg-purple-50 hover:text-purple-700"
                       >
                         <History size={17} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onDelete(flow)}
+                        title="Eliminar flujo"
+                        aria-label={`Eliminar ${flow.name}`}
+                        className="rounded-lg p-2 text-text-muted transition hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 size={17} />
                       </button>
                     </div>
                   </td>

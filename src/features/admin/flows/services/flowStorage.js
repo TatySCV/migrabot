@@ -1,6 +1,7 @@
 
 import { initialFlows } from '../data/flows'
 import { initialNodes, initialEdges } from '../data/initialFlow'
+import { getCategories } from '../../categories/services/categoryStorage'
 
 const STORAGE_KEY = 'migrabot_flows_v1'
 
@@ -17,6 +18,26 @@ function getDefaultFlows() {
   }))
 }
 
+function normalizeFlow(flow, categories) {
+  // Conservamos la asociación que ya tenga el flujo.
+  if (flow.categoryId) {
+    return flow
+  }
+
+  // Migramos los flujos antiguos que utilizaban el nombre
+  // de la categoría como referencia.
+  const matchingCategory = categories.find(
+    (category) =>
+      category.name.toLowerCase() ===
+      flow.category?.toLowerCase()
+  )
+
+  return {
+    ...flow,
+    categoryId: matchingCategory?.id ?? null,
+  }
+}
+
 export function getFlows() {
   try {
     const storedFlows = localStorage.getItem(STORAGE_KEY)
@@ -25,7 +46,19 @@ export function getFlows() {
       const parsedFlows = JSON.parse(storedFlows)
 
       if (Array.isArray(parsedFlows)) {
-        return parsedFlows
+        const categories = getCategories()
+
+        const normalizedFlows = parsedFlows.map((flow) =>
+          normalizeFlow(flow, categories)
+        )
+
+        // Guardamos la estructura actualizada.
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(normalizedFlows)
+        )
+
+        return normalizedFlows
       }
     }
   } catch (error) {
@@ -37,7 +70,11 @@ export function getFlows() {
 
 export function saveFlows(flows) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(flows))
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(flows)
+    )
+
     return true
   } catch (error) {
     console.error('Error al guardar los flujos:', error)

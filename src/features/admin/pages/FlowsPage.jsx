@@ -10,38 +10,14 @@ import {
   saveFlows,
 } from '../flows/services/flowStorage'
 
-const CATEGORIES_STORAGE_KEY = 'migrabot_categories_v1'
-
-const fallbackCategories = [
-  {
-    id: 'category-documentacion',
-    name: 'Documentación',
-    active: true,
-  },
-]
+import {
+  getCategories,
+} from '../categories/services/categoryStorage'
 
 const emptyMetadata = {
   name: '',
   description: '',
   category: '',
-}
-
-function getCategories() {
-  try {
-    const stored = localStorage.getItem(CATEGORIES_STORAGE_KEY)
-
-    if (stored) {
-      const parsed = JSON.parse(stored)
-
-      if (Array.isArray(parsed)) {
-        return parsed
-      }
-    }
-  } catch (error) {
-    console.error('Error al recuperar categorías:', error)
-  }
-
-  return fallbackCategories
 }
 
 function FlowsPage() {
@@ -70,10 +46,14 @@ function FlowsPage() {
   const handleEdit = (flow) => {
     setSelectedFlowId(flow.id)
 
+    const category = categories.find(
+      (item) => item.id === flow.categoryId
+    )
+
     setMetadata({
       name: flow.name || '',
       description: flow.description || '',
-      category: flow.category || '',
+      category: category?.name || flow.category || '',
     })
 
     setCurrentView('details')
@@ -82,6 +62,35 @@ function FlowsPage() {
   const handleViewVersions = (flow) => {
     setSelectedFlowId(flow.id)
     setCurrentView('versions')
+  }
+
+  const handleDelete = (flow) => {
+    const confirmed = window.confirm(
+      `¿Estás segura de que deseas eliminar el flujo "${flow.name}"?\n\nEsta acción no se puede deshacer.`
+    )
+
+    if (!confirmed) return
+
+    const updatedFlows = flows.filter(
+      (item) => item.id !== flow.id
+    )
+
+    const saved = saveFlows(updatedFlows)
+
+    if (!saved) {
+      window.alert('No fue posible eliminar el flujo.')
+      return
+    }
+
+    setFlows(updatedFlows)
+
+    if (selectedFlowId === flow.id) {
+      setSelectedFlowId(null)
+      setCurrentView('list')
+      setMetadata(emptyMetadata)
+    }
+
+    window.alert('Flujo eliminado correctamente.')
   }
 
   const handleMetadataChange = (event) => {
@@ -111,12 +120,23 @@ function FlowsPage() {
   const handleSaveFlow = ({ nodes, edges }) => {
     const updatedAt = new Date().toISOString().slice(0, 10)
 
+    const selectedCategory = categories.find(
+      (category) => category.name === metadata.category
+    )
+
+    if (!selectedCategory) {
+      window.alert('No fue posible identificar la categoría seleccionada.')
+      return
+    }
+
     const updatedFlows = selectedFlow
       ? flows.map((flow) =>
           flow.id === selectedFlow.id
             ? {
                 ...flow,
-                ...metadata,
+                name: metadata.name,
+                description: metadata.description,
+                categoryId: selectedCategory.id,
                 nodes,
                 edges,
                 updatedAt,
@@ -127,7 +147,9 @@ function FlowsPage() {
           ...flows,
           {
             id: `flow-${Date.now()}`,
-            ...metadata,
+            name: metadata.name,
+            description: metadata.description,
+            categoryId: selectedCategory.id,
             status: 'draft',
             version: 1,
             updatedAt,
@@ -166,9 +188,11 @@ function FlowsPage() {
         {currentView === 'list' && (
           <FlowsList
             flows={flows}
+            categories={categories}
             onCreate={handleCreate}
             onEdit={handleEdit}
             onViewVersions={handleViewVersions}
+            onDelete={handleDelete}
           />
         )}
 
@@ -261,7 +285,10 @@ function FlowsPage() {
                   </option>
 
                   {activeCategories.map((category) => (
-                    <option key={category.id} value={category.name}>
+                    <option
+                      key={category.id}
+                      value={category.name}
+                    >
                       {category.name}
                     </option>
                   ))}
@@ -269,7 +296,8 @@ function FlowsPage() {
                   {selectedFlow &&
                     metadata.category &&
                     !activeCategories.some(
-                      (category) => category.name === metadata.category
+                      (category) =>
+                        category.name === metadata.category
                     ) && (
                       <option value={metadata.category}>
                         {metadata.category} (inactiva)

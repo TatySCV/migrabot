@@ -28,11 +28,6 @@ const navigation = [
     icon: FolderTree,
   },
   {
-    name: 'Fuentes oficiales',
-    path: '/admin/sources',
-    icon: BookOpen,
-  },
-  {
     name: 'Solicitudes de atención',
     path: '/admin/support',
     icon: Inbox,

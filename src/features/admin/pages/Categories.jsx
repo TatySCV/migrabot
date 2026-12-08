@@ -4,39 +4,14 @@ import { Plus, Pencil, Trash2, X, FolderOpen } from 'lucide-react'
 
 import AdminLayout from '../components/AdminLayout'
 import { getFlows } from '../flows/services/flowStorage'
-
-const STORAGE_KEY = 'migrabot_categories_v1'
-
-const initialCategories = [
-  {
-    id: 'category-documentacion',
-    name: 'Documentación',
-    description: 'Orientación sobre documentos y trámites migratorios.',
-    active: true,
-  },
-]
-
-function getInitialCategories() {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-
-    if (stored) {
-      const parsed = JSON.parse(stored)
-
-      if (Array.isArray(parsed)) {
-        return parsed
-      }
-    }
-  } catch (error) {
-    console.error('Error al recuperar categorías:', error)
-  }
-
-  return initialCategories
-}
+import {
+  getCategories,
+  saveCategories,
+} from '../categories/services/categoryStorage'
 
 function Categories() {
-  const [categories, setCategories] = useState(getInitialCategories)
-  const [flows, setFlows] = useState(() => getFlows())
+  const [categories, setCategories] = useState(getCategories)
+  const [flows, setFlows] = useState(getFlows)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
 
@@ -46,7 +21,7 @@ function Categories() {
   })
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(categories))
+    saveCategories(categories)
   }, [categories])
 
   const resetForm = () => {
@@ -103,6 +78,7 @@ function Categories() {
           name,
           description,
           active: true,
+          flowId: null,
         },
       ])
     }
@@ -134,6 +110,7 @@ function Categories() {
   const handleDelete = (category) => {
     const isInUse = flows.some(
       (flow) =>
+        flow.categoryId === category.id ||
         flow.category?.toLowerCase() === category.name.toLowerCase()
     )
 
@@ -285,8 +262,8 @@ function Categories() {
                 {categories.map((category) => {
                   const associatedFlows = flows.filter(
                     (flow) =>
-                      flow.category?.toLowerCase() ===
-                      category.name.toLowerCase()
+                      flow.categoryId === category.id ||
+                      flow.category?.toLowerCase() === category.name.toLowerCase()
                   ).length
 
                   return (
