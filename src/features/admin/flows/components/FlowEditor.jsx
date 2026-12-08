@@ -3,12 +3,14 @@ import { useCallback, useMemo, useState } from 'react'
 
 import {
   ReactFlow,
+  ReactFlowProvider,
   Background,
   Controls,
   MiniMap,
   addEdge,
   useNodesState,
   useEdgesState,
+  useReactFlow,
 } from '@xyflow/react'
 
 import '@xyflow/react/dist/style.css'
@@ -56,14 +58,16 @@ const preparedNodes = initialNodes.map((node) => {
       content: node.data.content || '',
 
       ...(node.id === 'question-1' && {
-        alternatives: (node.data.alternatives || []).map(
-          (alternative, index) =>
-            typeof alternative === 'string'
-              ? {
-                  id: `alternative-${Date.now()}-${index}`,
-                  label: alternative,
-                }
-              : alternative
+        alternatives: (node.data.alternatives || [
+          'Consulta general',
+          'Necesita asistencia',
+        ]).map((alternative, index) =>
+          typeof alternative === 'string'
+            ? {
+                id: `alternative-${index}`,
+                label: alternative,
+              }
+            : alternative
         ),
       }),
 
@@ -77,9 +81,17 @@ const preparedNodes = initialNodes.map((node) => {
   }
 })
 
-const preparedEdges = initialEdges
+const preparedEdges = initialEdges.map((edge) => ({
+  ...edge,
+  ...(edge.id === 'edge-question-answer' && {
+    sourceHandle: 'alternative-0',
+  }),
+  ...(edge.id === 'edge-question-condition' && {
+    sourceHandle: 'alternative-1',
+  }),
+}))
 
-function FlowEditor() {
+function FlowEditorContent() {
   const [nodes, setNodes, onNodesChange] =
     useNodesState(preparedNodes)
 
@@ -89,6 +101,8 @@ function FlowEditor() {
   const [selectedNodeId, setSelectedNodeId] = useState(null)
   const [selectedEdgeId, setSelectedEdgeId] = useState(null)
   const [showValidation, setShowValidation] = useState(false)
+
+  const { fitView } = useReactFlow()
 
   const selectedNode = nodes.find(
     (node) => node.id === selectedNodeId
@@ -121,7 +135,7 @@ function FlowEditor() {
 
   const onAddNode = useCallback(
     (type) => {
-      const nodeLabels = {
+      const labels = {
         start: 'Inicio de conversación',
         question: 'Nueva pregunta',
         answer: 'Nueva respuesta',
@@ -138,7 +152,7 @@ function FlowEditor() {
           y: 100 + nodes.length * 70,
         },
         data: {
-          label: nodeLabels[type],
+          label: labels[type],
           content: '',
 
           ...(type === 'question' && {
@@ -165,16 +179,6 @@ function FlowEditor() {
     },
     [nodes.length, setNodes]
   )
-
-  const onNodeClick = useCallback((_, node) => {
-    setSelectedNodeId(node.id)
-    setSelectedEdgeId(null)
-  }, [])
-
-  const onEdgeClick = useCallback((_, edge) => {
-    setSelectedEdgeId(edge.id)
-    setSelectedNodeId(null)
-  }, [])
 
   const updateNodeData = (field, value) => {
     setNodes((currentNodes) =>
@@ -227,28 +231,25 @@ function FlowEditor() {
       data: {
         ...selectedNode.data,
 
-        alternatives: selectedNode.data.alternatives
-          ? selectedNode.data.alternatives.map(
-              (alternative, index) => ({
-                ...alternative,
-                id: `alternative-${timestamp}-${index}`,
-              })
-            )
-          : undefined,
+        alternatives: selectedNode.data.alternatives?.map(
+          (alternative, index) => ({
+            ...alternative,
+            id: `alternative-${timestamp}-${index}`,
+          })
+        ),
 
-        conditions: selectedNode.data.conditions
-          ? selectedNode.data.conditions.map(
-              (condition, index) => ({
-                ...condition,
-                id: `condition-${timestamp}-${index}`,
-              })
-            )
-          : undefined,
+        conditions: selectedNode.data.conditions?.map(
+          (condition, index) => ({
+            ...condition,
+            id: `condition-${timestamp}-${index}`,
+          })
+        ),
       },
     }
 
     setNodes((currentNodes) => [...currentNodes, duplicatedNode])
     setSelectedNodeId(newId)
+    setSelectedEdgeId(null)
   }
 
   const updateAlternative = (id, value) => {
@@ -341,6 +342,25 @@ function FlowEditor() {
     setSelectedEdgeId(null)
   }
 
+  const handleSelectValidationNode = (nodeId) => {
+    const node = nodes.find((item) => item.id === nodeId)
+
+    if (!node) return
+
+    setSelectedNodeId(nodeId)
+    setSelectedEdgeId(null)
+    setShowValidation(false)
+
+    requestAnimationFrame(() => {
+      fitView({
+        nodes: [{ id: nodeId }],
+        duration: 700,
+        padding: 0.6,
+        maxZoom: 1.2,
+      })
+    })
+  }
+
   const isStartNode = selectedNode?.type === 'start'
 
   return (
@@ -372,8 +392,14 @@ function FlowEditor() {
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
-          onNodeClick={onNodeClick}
-          onEdgeClick={onEdgeClick}
+          onNodeClick={(_, node) => {
+            setSelectedNodeId(node.id)
+            setSelectedEdgeId(null)
+          }}
+          onEdgeClick={(_, edge) => {
+            setSelectedEdgeId(edge.id)
+            setSelectedNodeId(null)
+          }}
           onPaneClick={() => {
             setSelectedNodeId(null)
             setSelectedEdgeId(null)
@@ -397,6 +423,7 @@ function FlowEditor() {
           <FlowValidationPanel
             validation={validation}
             onClose={() => setShowValidation(false)}
+            onSelectNode={handleSelectValidationNode}
           />
         )}
 
@@ -482,7 +509,7 @@ function FlowEditor() {
                 </div>
 
                 <div className="space-y-2">
-                  {selectedNode.data.alternatives.map((alternative) => (
+                  {selectedNode.data.alternatives?.map((alternative) => (
                     <div key={alternative.id} className="flex gap-2">
                       <input
                         type="text"
@@ -527,16 +554,13 @@ function FlowEditor() {
                 </div>
 
                 <div className="space-y-2">
-                  {selectedNode.data.conditions.map((condition) => (
+                  {selectedNode.data.conditions?.map((condition) => (
                     <div key={condition.id} className="flex gap-2">
                       <input
                         type="text"
                         value={condition.label}
                         onChange={(event) =>
-                          updateCondition(
-                            condition.id,
-                            event.target.value
-                          )
+                          updateCondition(condition.id, event.target.value)
                         }
                         className="min-w-0 flex-1 rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-primary"
                       />
@@ -626,6 +650,14 @@ function FlowEditor() {
       )}
 
     </div>
+  )
+}
+
+function FlowEditor() {
+  return (
+    <ReactFlowProvider>
+      <FlowEditorContent />
+    </ReactFlowProvider>
   )
 }
 

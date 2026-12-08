@@ -4,10 +4,16 @@ import {
   AlertCircle,
   AlertTriangle,
   X,
+  ArrowRight,
 } from 'lucide-react'
 
-function FlowValidationPanel({ validation, onClose }) {
+function FlowValidationPanel({ validation, onClose, onSelectNode }) {
   const { errors, warnings, isValid } = validation
+
+  const handleSelect = (nodeId) => {
+    if (!nodeId) return
+    onSelectNode(nodeId)
+  }
 
   return (
     <aside className="absolute right-4 top-4 z-20 w-96 max-w-[calc(100%-2rem)] overflow-hidden rounded-xl border border-border bg-white shadow-xl">
@@ -32,7 +38,7 @@ function FlowValidationPanel({ validation, onClose }) {
         </button>
       </div>
 
-      <div className="space-y-4 p-4">
+      <div className="max-h-[70vh] space-y-4 overflow-y-auto p-4">
 
         <div
           className={`flex items-center gap-3 rounded-lg p-3 ${
@@ -70,14 +76,31 @@ function FlowValidationPanel({ validation, onClose }) {
 
             <div className="space-y-2">
               {errors.map((error, index) => (
-                <div
+                <button
                   key={`${error.nodeId}-${index}`}
-                  className="rounded-lg border border-red-100 bg-red-50/50 p-3"
+                  type="button"
+                  onClick={() => handleSelect(error.nodeId)}
+                  disabled={!error.nodeId}
+                  className="group w-full rounded-lg border border-red-100 bg-red-50/50 p-3 text-left transition hover:border-red-300 hover:bg-red-50 disabled:cursor-default"
                 >
-                  <p className="text-xs leading-relaxed text-red-800">
-                    {error.message}
-                  </p>
-                </div>
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="text-xs leading-relaxed text-red-800">
+                      {error.message}
+                    </span>
+                    {error.nodeId && (
+                      <ArrowRight
+                        size={16}
+                        className="mt-0.5 shrink-0 text-red-500 transition group-hover:translate-x-1"
+                      />
+                    )}
+                  </span>
+
+                  {error.nodeId && (
+                    <span className="mt-2 block text-[11px] font-semibold text-red-600">
+                      Ir al nodo
+                    </span>
+                  )}
+                </button>
               ))}
             </div>
           </section>
@@ -94,14 +117,31 @@ function FlowValidationPanel({ validation, onClose }) {
 
             <div className="space-y-2">
               {warnings.map((warning, index) => (
-                <div
+                <button
                   key={`${warning.nodeId}-${index}`}
-                  className="rounded-lg border border-amber-100 bg-amber-50/50 p-3"
+                  type="button"
+                  onClick={() => handleSelect(warning.nodeId)}
+                  disabled={!warning.nodeId}
+                  className="group w-full rounded-lg border border-amber-100 bg-amber-50/50 p-3 text-left transition hover:border-amber-300 hover:bg-amber-50 disabled:cursor-default"
                 >
-                  <p className="text-xs leading-relaxed text-amber-800">
-                    {warning.message}
-                  </p>
-                </div>
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="text-xs leading-relaxed text-amber-800">
+                      {warning.message}
+                    </span>
+                    {warning.nodeId && (
+                      <ArrowRight
+                        size={16}
+                        className="mt-0.5 shrink-0 text-amber-600 transition group-hover:translate-x-1"
+                      />
+                    )}
+                  </span>
+
+                  {warning.nodeId && (
+                    <span className="mt-2 block text-[11px] font-semibold text-amber-700">
+                      Ir al nodo
+                    </span>
+                  )}
+                </button>
               ))}
             </div>
           </section>
