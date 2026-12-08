@@ -393,37 +393,39 @@ function FlowEditorContent({
   const isStartNode = selectedNode?.type === 'start'
 
   return (
-    <div className="flex h-[calc(100vh-80px)] min-h-[600px] overflow-hidden rounded-xl border border-border bg-white">
+    <div className="relative flex h-[calc(100dvh-180px)] min-h-[560px] flex-col overflow-hidden rounded-xl border border-border bg-white lg:h-[calc(100vh-80px)] lg:min-h-[600px] lg:flex-row">
 
       <FlowToolbar onAddNode={onAddNode} />
 
-      <div className="relative min-w-0 flex-1 bg-slate-50">
+      <div className="relative min-h-0 min-w-0 flex-1 bg-slate-50">
 
-        <button
-          type="button"
-          onClick={() => setShowValidation((current) => !current)}
-          className="absolute left-4 top-4 z-10 flex items-center gap-2 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-semibold text-primary shadow-sm transition hover:bg-slate-50"
-        >
-          <ClipboardCheck size={18} />
-          Validar flujo
-
-          {validation.errors.length > 0 && (
-            <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">
-              {validation.errors.length}
-            </span>
-          )}
-        </button>
-
-        {onSave && (
+        <div className="absolute left-3 right-3 top-3 z-10 flex flex-wrap items-center gap-2 sm:left-4 sm:right-auto">
           <button
             type="button"
-            onClick={handleSave}
-            className="absolute left-52 top-4 z-10 flex items-center gap-2 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-semibold text-primary shadow-sm transition hover:bg-slate-50"
+            onClick={() => setShowValidation((current) => !current)}
+            className="flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-primary shadow-sm transition hover:bg-slate-50 sm:px-4 sm:py-2.5 sm:text-sm"
           >
-            <Save size={18} />
-            Guardar
+            <ClipboardCheck size={17} />
+            Validar flujo
+
+            {validation.errors.length > 0 && (
+              <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">
+                {validation.errors.length}
+              </span>
+            )}
           </button>
-        )}
+
+          {onSave && (
+            <button
+              type="button"
+              onClick={handleSave}
+              className="flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-primary shadow-sm transition hover:bg-slate-50 sm:px-4 sm:py-2.5 sm:text-sm"
+            >
+              <Save size={17} />
+              Guardar
+            </button>
+          )}
+        </div>
 
         <ReactFlow
           nodes={nodes}
@@ -470,9 +472,9 @@ function FlowEditorContent({
       </div>
 
       {selectedNode && (
-        <aside className="flex w-80 shrink-0 flex-col border-l border-border bg-white">
+        <aside className="absolute inset-x-0 bottom-0 z-20 flex max-h-[78%] w-full shrink-0 flex-col rounded-t-xl border-t border-border bg-white shadow-2xl lg:static lg:max-h-none lg:w-80 lg:rounded-none lg:rounded-l-none lg:border-l lg:border-t-0 lg:shadow-none">
 
-          <div className="flex items-center justify-between border-b border-border p-5">
+          <div className="flex items-center justify-between border-b border-border px-4 py-3 sm:p-5">
             <div className="flex items-center gap-2">
               <Settings2 size={20} className="text-primary" />
               <h2 className="font-semibold text-primary">
@@ -490,7 +492,7 @@ function FlowEditorContent({
             </button>
           </div>
 
-          <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
 
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
@@ -631,7 +633,7 @@ function FlowEditorContent({
 
           </div>
 
-          <div className="space-y-2 border-t border-border p-4">
+          <div className="space-y-2 border-t border-border p-3 sm:p-4">
             <button
               type="button"
               onClick={duplicateSelectedNode}
@@ -657,9 +659,9 @@ function FlowEditorContent({
       )}
 
       {selectedEdgeId && (
-        <aside className="flex w-80 shrink-0 flex-col border-l border-border bg-white">
+        <aside className="absolute inset-x-0 bottom-0 z-20 flex max-h-[78%] w-full shrink-0 flex-col rounded-t-xl border-t border-border bg-white shadow-2xl lg:static lg:max-h-none lg:w-80 lg:rounded-none lg:rounded-l-none lg:border-l lg:border-t-0 lg:shadow-none">
 
-          <div className="flex items-center justify-between border-b border-border p-5">
+          <div className="flex items-center justify-between border-b border-border px-4 py-3 sm:p-5">
             <h2 className="font-semibold text-primary">
               Conexión seleccionada
             </h2>
@@ -674,13 +676,13 @@ function FlowEditorContent({
             </button>
           </div>
 
-          <div className="flex-1 p-5">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
             <p className="text-sm text-text-muted">
               Puedes eliminar esta conexión sin afectar los nodos.
             </p>
           </div>
 
-          <div className="border-t border-border p-4">
+          <div className="border-t border-border p-3 sm:p-4">
             <button
               type="button"
               onClick={deleteSelectedEdge}

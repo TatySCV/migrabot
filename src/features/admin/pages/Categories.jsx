@@ -140,9 +140,17 @@ function Categories() {
     refreshFlows()
   }, [])
 
+  const getAssociatedFlows = (category) =>
+    flows.filter(
+      (flow) =>
+        flow.categoryId === category.id ||
+        flow.category?.toLowerCase() === category.name.toLowerCase()
+    ).length
+
   return (
     <AdminLayout>
-      <section className="space-y-6">
+      <section className="min-w-0 space-y-6">
+        {/* Encabezado */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-xl font-semibold text-primary">
@@ -160,16 +168,17 @@ function Categories() {
               resetForm()
               setIsFormOpen(true)
             }}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white transition hover:bg-primary-light"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-primary-light sm:w-auto"
           >
             <Plus size={18} />
             Nueva categoría
           </button>
         </div>
 
+        {/* Formulario */}
         {isFormOpen && (
-          <div className="rounded-xl border border-border bg-white p-6">
-            <div className="mb-5 flex items-center justify-between">
+          <div className="rounded-xl border border-border bg-white p-4 sm:p-6">
+            <div className="mb-5 flex items-center justify-between gap-3">
               <h2 className="font-semibold text-primary">
                 {editingId ? 'Editar categoría' : 'Nueva categoría'}
               </h2>
@@ -177,7 +186,7 @@ function Categories() {
               <button
                 type="button"
                 onClick={resetForm}
-                className="rounded-lg p-2 text-text-muted hover:bg-background"
+                className="shrink-0 rounded-lg p-2 text-text-muted hover:bg-background"
                 aria-label="Cerrar formulario"
               >
                 <X size={18} />
@@ -229,14 +238,14 @@ function Categories() {
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="rounded-lg border border-border px-5 py-2.5 text-sm font-medium text-text hover:bg-background"
+                  className="w-full rounded-lg border border-border px-5 py-3 text-sm font-medium text-text hover:bg-background sm:w-auto sm:py-2.5"
                 >
                   Cancelar
                 </button>
 
                 <button
                   type="submit"
-                  className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-light"
+                  className="w-full rounded-lg bg-primary px-5 py-3 text-sm font-medium text-white hover:bg-primary-light sm:w-auto sm:py-2.5"
                 >
                   {editingId ? 'Guardar cambios' : 'Crear categoría'}
                 </button>
@@ -245,7 +254,95 @@ function Categories() {
           </div>
         )}
 
-        <div className="overflow-hidden rounded-xl border border-border bg-white">
+        {/* Vista móvil: tarjetas */}
+        <div className="grid gap-3 lg:hidden">
+          {categories.map((category) => {
+            const associatedFlows = getAssociatedFlows(category)
+
+            return (
+              <article
+                key={category.id}
+                className="min-w-0 rounded-xl border border-border bg-white p-4 shadow-sm"
+              >
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="shrink-0 rounded-lg bg-blue-50 p-2 text-primary">
+                    <FolderOpen size={19} />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <h3 className="break-words font-semibold text-primary">
+                      {category.name}
+                    </h3>
+
+                    <p className="mt-1 break-words text-sm leading-relaxed text-text-muted">
+                      {category.description || 'Sin descripción'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3">
+                  <div>
+                    <p className="text-xs text-text-muted">
+                      Flujos asociados
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-text">
+                      {associatedFlows}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-text-muted">
+                      Estado
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleActive(category)}
+                      className={`mt-1 rounded-full px-3 py-1 text-xs font-medium ${
+                        category.active
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-gray-100 text-gray-600'
+                      }`}
+                    >
+                      {category.active ? 'Activa' : 'Inactiva'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex justify-end gap-2 border-t border-border pt-3">
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(category)}
+                    aria-label={`Editar ${category.name}`}
+                    className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-primary transition hover:bg-blue-50"
+                  >
+                    <Pencil size={16} />
+                    Editar
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(category)}
+                    aria-label={`Eliminar ${category.name}`}
+                    className="rounded-lg border border-border p-2.5 text-text-muted transition hover:bg-red-50 hover:text-red-700"
+                    title="Eliminar categoría"
+                  >
+                    <Trash2 size={17} />
+                  </button>
+                </div>
+              </article>
+            )
+          })}
+
+          {categories.length === 0 && (
+            <div className="rounded-xl border border-border bg-white px-5 py-12 text-center text-sm text-text-muted">
+              Todavía no hay categorías creadas.
+            </div>
+          )}
+        </div>
+
+        {/* Vista escritorio: tabla */}
+        <div className="hidden overflow-hidden rounded-xl border border-border bg-white lg:block">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[700px] text-left text-sm">
               <thead className="border-b border-border bg-background text-text-muted">
@@ -260,17 +357,16 @@ function Categories() {
 
               <tbody className="divide-y divide-border">
                 {categories.map((category) => {
-                  const associatedFlows = flows.filter(
-                    (flow) =>
-                      flow.categoryId === category.id ||
-                      flow.category?.toLowerCase() === category.name.toLowerCase()
-                  ).length
+                  const associatedFlows = getAssociatedFlows(category)
 
                   return (
-                    <tr key={category.id} className="hover:bg-background/60">
+                    <tr
+                      key={category.id}
+                      className="transition hover:bg-background/60"
+                    >
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="rounded-lg bg-blue-50 p-2 text-primary">
+                          <div className="shrink-0 rounded-lg bg-blue-50 p-2 text-primary">
                             <FolderOpen size={19} />
                           </div>
 
@@ -280,7 +376,7 @@ function Categories() {
                         </div>
                       </td>
 
-                      <td className="px-5 py-4 text-text-muted">
+                      <td className="max-w-xs px-5 py-4 text-text-muted">
                         {category.description || 'Sin descripción'}
                       </td>
 
@@ -308,7 +404,8 @@ function Categories() {
                             type="button"
                             onClick={() => handleEdit(category)}
                             title="Editar categoría"
-                            className="rounded-lg p-2 text-text-muted hover:bg-blue-50 hover:text-blue-700"
+                            aria-label={`Editar ${category.name}`}
+                            className="rounded-lg p-2 text-text-muted transition hover:bg-blue-50 hover:text-blue-700"
                           >
                             <Pencil size={17} />
                           </button>
@@ -317,7 +414,8 @@ function Categories() {
                             type="button"
                             onClick={() => handleDelete(category)}
                             title="Eliminar categoría"
-                            className="rounded-lg p-2 text-text-muted hover:bg-red-50 hover:text-red-700"
+                            aria-label={`Eliminar ${category.name}`}
+                            className="rounded-lg p-2 text-text-muted transition hover:bg-red-50 hover:text-red-700"
                           >
                             <Trash2 size={17} />
                           </button>

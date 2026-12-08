@@ -40,6 +40,30 @@ function getRequests() {
   }
 }
 
+function formatDate(date) {
+  if (!date) return '—'
+
+  const parsedDate = new Date(date)
+
+  if (Number.isNaN(parsedDate.getTime())) return '—'
+
+  return parsedDate.toLocaleDateString('es-CL')
+}
+
+function formatDateTime(date) {
+  if (!date) return '—'
+
+  const parsedDate = new Date(date)
+
+  if (Number.isNaN(parsedDate.getTime())) return '—'
+
+  return parsedDate.toLocaleString('es-CL')
+}
+
+function getStatusLabel(status) {
+  return statuses.find((item) => item.value === status)?.label || 'Pendiente'
+}
+
 function SupportPage() {
   const [requests, setRequests] = useState(getRequests)
   const [selectedRequestId, setSelectedRequestId] = useState(null)
@@ -86,6 +110,11 @@ function SupportPage() {
     setSelectedRequestId(request.id)
     setReply('')
     setAssignedTo(request.assignedTo || '')
+  }
+
+  const closeRequest = () => {
+    setSelectedRequestId(null)
+    setReply('')
   }
 
   const updateRequest = (id, changes) => {
@@ -170,7 +199,8 @@ function SupportPage() {
 
   return (
     <AdminLayout>
-      <section className="space-y-6">
+      <section className="min-w-0 space-y-6">
+        {/* Encabezado */}
         <div>
           <h1 className="text-xl font-semibold text-primary">
             Solicitudes de atención
@@ -181,24 +211,28 @@ function SupportPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {/* Indicadores */}
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           {statCards.map((stat) => {
             const Icon = stat.icon
 
             return (
               <div
                 key={stat.label}
-                className="rounded-xl border border-border bg-white p-5"
+                className="min-w-0 rounded-xl border border-border bg-white p-4 sm:p-5"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <p className="text-sm text-text-muted">
                     {stat.label}
                   </p>
 
-                  <Icon size={20} className={stat.color} />
+                  <Icon
+                    size={19}
+                    className={`shrink-0 ${stat.color}`}
+                  />
                 </div>
 
-                <p className="mt-3 text-3xl font-semibold text-primary">
+                <p className="mt-2 text-2xl font-semibold text-primary sm:mt-3 sm:text-3xl">
                   {stat.value}
                 </p>
               </div>
@@ -206,8 +240,10 @@ function SupportPage() {
           })}
         </div>
 
-        <div className="rounded-xl border border-border bg-white">
-          <div className="flex flex-col gap-4 border-b border-border p-5 lg:flex-row lg:items-center lg:justify-between">
+        {/* Bandeja de solicitudes */}
+        <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-white">
+          {/* Encabezado y filtros */}
+          <div className="flex flex-col gap-4 border-b border-border p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="font-semibold text-primary">
                 Bandeja de solicitudes
@@ -218,8 +254,8 @@ function SupportPage() {
               </p>
             </div>
 
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <div className="relative">
+            <div className="flex min-w-0 flex-col gap-3 sm:flex-row">
+              <div className="relative min-w-0 flex-1">
                 <Search
                   size={17}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
@@ -230,14 +266,14 @@ function SupportPage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Buscar solicitud..."
-                  className="w-full rounded-lg border border-border py-2.5 pl-9 pr-3 text-sm outline-none focus:border-primary sm:w-64"
+                  className="w-full min-w-0 rounded-lg border border-border py-3 pl-9 pr-3 text-sm outline-none focus:border-primary sm:w-64"
                 />
               </div>
 
               <select
                 value={statusFilter}
                 onChange={(event) => setStatusFilter(event.target.value)}
-                className="rounded-lg border border-border bg-white px-3 py-2.5 text-sm outline-none focus:border-primary"
+                className="w-full min-w-0 rounded-lg border border-border bg-white px-3 py-3 text-sm outline-none focus:border-primary sm:w-auto"
               >
                 <option value="all">Todos los estados</option>
 
@@ -250,74 +286,152 @@ function SupportPage() {
             </div>
           </div>
 
+          {/* Resultados */}
           {filteredRequests.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[800px] text-left text-sm">
-                <thead className="border-b border-border bg-background text-text-muted">
-                  <tr>
-                    <th className="px-5 py-4 font-medium">Solicitante</th>
-                    <th className="px-5 py-4 font-medium">Asunto</th>
-                    <th className="px-5 py-4 font-medium">Fecha</th>
-                    <th className="px-5 py-4 font-medium">Responsable</th>
-                    <th className="px-5 py-4 font-medium">Estado</th>
-                    <th className="px-5 py-4 text-right font-medium">Acciones</th>
-                  </tr>
-                </thead>
+            <>
+              {/* Vista móvil: tarjetas */}
+              <div className="grid gap-3 p-4 lg:hidden">
+                {filteredRequests.map((request) => (
+                  <article
+                    key={request.id}
+                    className="min-w-0 rounded-xl border border-border p-4"
+                  >
+                    <div className="flex min-w-0 items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="break-words font-semibold text-primary">
+                          {request.name || 'Sin nombre'}
+                        </h3>
 
-                <tbody className="divide-y divide-border">
-                  {filteredRequests.map((request) => (
-                    <tr key={request.id} className="hover:bg-background/60">
-                      <td className="px-5 py-4">
-                        <p className="font-medium text-primary">
-                          {request.name}
+                        <p className="mt-1 break-all text-xs text-text-muted">
+                          {request.email || 'Sin correo'}
                         </p>
+                      </div>
 
-                        <p className="mt-1 text-xs text-text-muted">
-                          {request.email}
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
+                          statusStyles[request.status] || statusStyles.pending
+                        }`}
+                      >
+                        {getStatusLabel(request.status)}
+                      </span>
+                    </div>
+
+                    <div className="mt-4 space-y-3 border-t border-border pt-3">
+                      <div>
+                        <p className="text-xs text-text-muted">
+                          Asunto
                         </p>
-                      </td>
+                        <p className="mt-1 break-words text-sm text-text">
+                          {request.subject || 'Sin asunto'}
+                        </p>
+                      </div>
 
-                      <td className="px-5 py-4 text-text">
-                        {request.subject}
-                      </td>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs text-text-muted">
+                            Fecha
+                          </p>
+                          <p className="mt-1 text-sm text-text">
+                            {formatDate(request.createdAt)}
+                          </p>
+                        </div>
 
-                      <td className="px-5 py-4 text-text-muted">
-                        {request.createdAt
-                          ? new Date(request.createdAt).toLocaleDateString('es-CL')
-                          : '—'}
-                      </td>
+                        <div className="min-w-0">
+                          <p className="text-xs text-text-muted">
+                            Responsable
+                          </p>
+                          <p className="mt-1 break-words text-sm text-text">
+                            {request.assignedTo || 'Sin asignar'}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
 
-                      <td className="px-5 py-4 text-text-muted">
-                        {request.assignedTo || 'Sin asignar'}
-                      </td>
+                    <div className="mt-4 border-t border-border pt-3">
+                      <button
+                        type="button"
+                        onClick={() => openRequest(request)}
+                        className="flex w-full items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-primary transition hover:bg-blue-50"
+                      >
+                        <Eye size={17} />
+                        Ver solicitud
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
 
-                      <td className="px-5 py-4">
-                        <span
-                          className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyles[request.status] || statusStyles.pending}`}
-                        >
-                          {statuses.find(
-                            (status) => status.value === request.status
-                          )?.label || 'Pendiente'}
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openRequest(request)}
-                          title="Ver solicitud"
-                          className="rounded-lg p-2 text-text-muted hover:bg-blue-50 hover:text-blue-700"
-                        >
-                          <Eye size={18} />
-                        </button>
-                      </td>
+              {/* Vista escritorio: tabla */}
+              <div className="hidden overflow-x-auto lg:block">
+                <table className="w-full min-w-[800px] text-left text-sm">
+                  <thead className="border-b border-border bg-background text-text-muted">
+                    <tr>
+                      <th className="px-5 py-4 font-medium">Solicitante</th>
+                      <th className="px-5 py-4 font-medium">Asunto</th>
+                      <th className="px-5 py-4 font-medium">Fecha</th>
+                      <th className="px-5 py-4 font-medium">Responsable</th>
+                      <th className="px-5 py-4 font-medium">Estado</th>
+                      <th className="px-5 py-4 text-right font-medium">Acciones</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+
+                  <tbody className="divide-y divide-border">
+                    {filteredRequests.map((request) => (
+                      <tr
+                        key={request.id}
+                        className="transition hover:bg-background/60"
+                      >
+                        <td className="px-5 py-4">
+                          <p className="font-medium text-primary">
+                            {request.name}
+                          </p>
+
+                          <p className="mt-1 text-xs text-text-muted">
+                            {request.email}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4 text-text">
+                          {request.subject}
+                        </td>
+
+                        <td className="whitespace-nowrap px-5 py-4 text-text-muted">
+                          {formatDate(request.createdAt)}
+                        </td>
+
+                        <td className="px-5 py-4 text-text-muted">
+                          {request.assignedTo || 'Sin asignar'}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${
+                              statusStyles[request.status] || statusStyles.pending
+                            }`}
+                          >
+                            {getStatusLabel(request.status)}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openRequest(request)}
+                            title="Ver solicitud"
+                            aria-label={`Ver solicitud de ${request.name}`}
+                            className="rounded-lg p-2 text-text-muted transition hover:bg-blue-50 hover:text-blue-700"
+                          >
+                            <Eye size={18} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           ) : (
-            <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+            <div className="flex min-h-[300px] flex-col items-center justify-center px-6 py-16 text-center sm:min-h-[380px]">
               <div className="rounded-full bg-background p-4">
                 <Inbox size={30} className="text-text-muted" />
               </div>
@@ -328,7 +442,7 @@ function SupportPage() {
                   : 'No encontramos solicitudes'}
               </h3>
 
-              <p className="mt-2 max-w-md text-sm text-text-muted">
+              <p className="mt-2 max-w-md text-sm leading-relaxed text-text-muted">
                 {requests.length === 0
                   ? 'Cuando una persona solicite atención desde Migrabot, su caso aparecerá aquí.'
                   : 'Prueba cambiando los filtros o el término de búsqueda.'}
@@ -337,60 +451,71 @@ function SupportPage() {
           )}
         </div>
 
+        {/* Detalle de solicitud */}
         {selectedRequest && (
           <div className="fixed inset-0 z-50 flex justify-end bg-black/40">
             <button
               type="button"
               aria-label="Cerrar detalle"
-              onClick={() => setSelectedRequestId(null)}
+              onClick={closeRequest}
               className="absolute inset-0 cursor-default"
             />
 
             <aside className="relative flex h-full w-full max-w-2xl flex-col overflow-y-auto bg-white shadow-xl">
-              <div className="flex items-center justify-between border-b border-border p-5">
-                <div>
+              {/* Encabezado del panel */}
+              <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-white p-4 sm:p-5">
+                <div className="min-w-0">
                   <h2 className="text-lg font-semibold text-primary">
                     Detalle de solicitud
                   </h2>
 
-                  <p className="mt-1 text-xs text-text-muted">
+                  <p className="mt-1 break-all text-xs text-text-muted">
                     {selectedRequest.id}
                   </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setSelectedRequestId(null)}
-                  className="rounded-lg p-2 text-text-muted hover:bg-background"
+                  onClick={closeRequest}
+                  className="shrink-0 rounded-lg p-2 text-text-muted hover:bg-background"
                   aria-label="Cerrar"
                 >
                   <X size={20} />
                 </button>
               </div>
 
-              <div className="flex-1 space-y-6 p-5">
+              <div className="flex-1 space-y-6 p-4 sm:p-5">
+                {/* Información del solicitante */}
                 <section>
                   <h3 className="mb-3 font-semibold text-primary">
                     Información del solicitante
                   </h3>
 
-                  <div className="space-y-2 text-sm">
-                    <p><strong>Nombre:</strong> {selectedRequest.name}</p>
-                    <p><strong>Correo:</strong> {selectedRequest.email}</p>
-                    <p><strong>Asunto:</strong> {selectedRequest.subject}</p>
+                  <div className="space-y-2 break-words text-sm">
+                    <p>
+                      <strong>Nombre:</strong> {selectedRequest.name}
+                    </p>
+                    <p className="break-all">
+                      <strong>Correo:</strong> {selectedRequest.email}
+                    </p>
+                    <p>
+                      <strong>Asunto:</strong> {selectedRequest.subject}
+                    </p>
                   </div>
                 </section>
 
+                {/* Mensaje */}
                 <section>
                   <h3 className="mb-2 font-semibold text-primary">
                     Mensaje
                   </h3>
 
-                  <div className="rounded-lg bg-background p-4 text-sm leading-relaxed text-text">
+                  <div className="whitespace-pre-wrap break-words rounded-lg bg-background p-4 text-sm leading-relaxed text-text">
                     {selectedRequest.message}
                   </div>
                 </section>
 
+                {/* Gestión */}
                 <section className="space-y-3">
                   <h3 className="font-semibold text-primary">
                     Gestión de la solicitud
@@ -404,7 +529,7 @@ function SupportPage() {
                     <select
                       value={selectedRequest.status}
                       onChange={handleStatusChange}
-                      className="w-full rounded-lg border border-border bg-white px-3 py-2.5 text-sm"
+                      className="w-full rounded-lg border border-border bg-white px-3 py-3 text-sm outline-none focus:border-primary"
                     >
                       {statuses.map((status) => (
                         <option key={status.value} value={status.value}>
@@ -419,18 +544,18 @@ function SupportPage() {
                       Responsable
                     </label>
 
-                    <div className="flex gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         value={assignedTo}
                         onChange={handleAssignmentChange}
                         placeholder="Nombre del administrador"
-                        className="min-w-0 flex-1 rounded-lg border border-border px-3 py-2.5 text-sm"
+                        className="min-w-0 flex-1 rounded-lg border border-border px-3 py-3 text-sm outline-none focus:border-primary"
                       />
 
                       <button
                         type="button"
                         onClick={saveAssignment}
-                        className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light"
+                        className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-primary-light sm:w-auto"
                       >
                         Asignar
                       </button>
@@ -438,6 +563,7 @@ function SupportPage() {
                   </div>
                 </section>
 
+                {/* Historial de respuestas */}
                 <section>
                   <h3 className="mb-3 font-semibold text-primary">
                     Historial de respuestas
@@ -447,18 +573,18 @@ function SupportPage() {
                     {(selectedRequest.responses || []).map((response) => (
                       <div
                         key={response.id}
-                        className="rounded-lg border border-border p-4"
+                        className="min-w-0 rounded-lg border border-border p-4"
                       >
                         <p className="text-xs font-medium text-primary">
                           {response.author || 'Administrador'}
                         </p>
 
-                        <p className="mt-2 text-sm text-text">
+                        <p className="mt-2 whitespace-pre-wrap break-words text-sm text-text">
                           {response.message}
                         </p>
 
                         <p className="mt-2 text-xs text-text-muted">
-                          {new Date(response.createdAt).toLocaleString('es-CL')}
+                          {formatDateTime(response.createdAt)}
                         </p>
                       </div>
                     ))}
@@ -471,6 +597,7 @@ function SupportPage() {
                   </div>
                 </section>
 
+                {/* Registrar respuesta */}
                 <form onSubmit={handleReply} className="space-y-3">
                   <label
                     htmlFor="support-reply"
@@ -492,12 +619,12 @@ function SupportPage() {
                   <button
                     type="submit"
                     disabled={!reply.trim()}
-                    className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-white hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Registrar respuesta
                   </button>
 
-                  <p className="text-xs text-text-muted">
+                  <p className="text-xs leading-relaxed text-text-muted">
                     Esta acción registra una respuesta en el historial local.
                     Todavía no envía correos electrónicos al solicitante.
                   </p>
