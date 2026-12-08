@@ -63,9 +63,14 @@ function LoginPage() {
     setLoading(true)
 
     try {
+      const redirectUrl = new URL(
+        'update-password',
+        `${window.location.origin}${import.meta.env.BASE_URL}`
+      ).toString()
+
       const { error: recoveryError } =
         await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: `${window.location.origin}/update-password`,
+          redirectTo: redirectUrl,
         })
 
       if (recoveryError) {

@@ -16,7 +16,7 @@ import SupportPage from './features/admin/pages/SupportPage'
 function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <Routes>
           {/* Acceso público */}
           <Route path="/" element={<HomePage />} />
@@ -58,7 +58,7 @@ function App() {
             }
           />
 
-          {/* Solicitudes: superadministrador, editor y soporte */}
+          {/* Solicitudes: todos los roles */}
           <Route
             path="/admin/support"
             element={
