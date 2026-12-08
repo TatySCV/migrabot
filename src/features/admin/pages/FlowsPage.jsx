@@ -10,18 +10,51 @@ import {
   saveFlows,
 } from '../flows/services/flowStorage'
 
+const CATEGORIES_STORAGE_KEY = 'migrabot_categories_v1'
+
+const fallbackCategories = [
+  {
+    id: 'category-documentacion',
+    name: 'Documentación',
+    active: true,
+  },
+]
+
 const emptyMetadata = {
   name: '',
   description: '',
   category: '',
 }
 
+function getCategories() {
+  try {
+    const stored = localStorage.getItem(CATEGORIES_STORAGE_KEY)
+
+    if (stored) {
+      const parsed = JSON.parse(stored)
+
+      if (Array.isArray(parsed)) {
+        return parsed
+      }
+    }
+  } catch (error) {
+    console.error('Error al recuperar categorías:', error)
+  }
+
+  return fallbackCategories
+}
+
 function FlowsPage() {
   const [flows, setFlows] = useState(() => getFlows())
+  const [categories] = useState(() => getCategories())
   const [currentView, setCurrentView] = useState('list')
   const [selectedFlowId, setSelectedFlowId] = useState(null)
   const [metadata, setMetadata] = useState(emptyMetadata)
   const [editorSession, setEditorSession] = useState(0)
+
+  const activeCategories = categories.filter(
+    (category) => category.active
+  )
 
   const selectedFlow = flows.find(
     (flow) => flow.id === selectedFlowId
@@ -62,6 +95,16 @@ function FlowsPage() {
 
   const handleMetadataSubmit = (event) => {
     event.preventDefault()
+
+    const categoryExists = activeCategories.some(
+      (category) => category.name === metadata.category
+    )
+
+    if (!categoryExists) {
+      window.alert('Selecciona una categoría activa.')
+      return
+    }
+
     setCurrentView('editor')
   }
 
@@ -141,7 +184,9 @@ function FlowsPage() {
               </button>
 
               <h1 className="text-2xl font-bold text-primary">
-                {selectedFlow ? 'Editar información del flujo' : 'Crear flujo'}
+                {selectedFlow
+                  ? 'Editar información del flujo'
+                  : 'Crear flujo'}
               </h1>
 
               <p className="mt-2 text-sm text-text-muted">
@@ -203,17 +248,41 @@ function FlowsPage() {
                   Categoría
                 </label>
 
-                <input
+                <select
                   id="flow-category"
                   name="category"
-                  type="text"
                   value={metadata.category}
                   onChange={handleMetadataChange}
-                  placeholder="Ej. Documentación"
                   required
-                  maxLength={80}
-                  className="w-full rounded-lg border border-border px-4 py-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
-                />
+                  className="w-full rounded-lg border border-border bg-white px-4 py-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
+                >
+                  <option value="" disabled>
+                    Selecciona una categoría
+                  </option>
+
+                  {activeCategories.map((category) => (
+                    <option key={category.id} value={category.name}>
+                      {category.name}
+                    </option>
+                  ))}
+
+                  {selectedFlow &&
+                    metadata.category &&
+                    !activeCategories.some(
+                      (category) => category.name === metadata.category
+                    ) && (
+                      <option value={metadata.category}>
+                        {metadata.category} (inactiva)
+                      </option>
+                    )}
+                </select>
+
+                {activeCategories.length === 0 && (
+                  <p className="mt-2 text-xs text-amber-700">
+                    No hay categorías activas. Crea o activa una categoría
+                    antes de continuar.
+                  </p>
+                )}
               </div>
 
               <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
@@ -227,7 +296,8 @@ function FlowsPage() {
 
                 <button
                   type="submit"
-                  className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white transition hover:bg-primary-light"
+                  disabled={activeCategories.length === 0}
+                  className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white transition hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Continuar al editor
                 </button>
