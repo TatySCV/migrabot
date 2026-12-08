@@ -1,5 +1,6 @@
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 
 function Header() {
@@ -41,12 +42,12 @@ function Header() {
         </nav>
 
         {/* Acceso funcionarios escritorio */}
-        <a
-          href="/admin"
+        <Link
+          to="/login"
           className="hidden rounded-lg border border-blue-900 px-4 py-2 text-sm font-semibold text-blue-900 transition hover:bg-blue-50 md:block"
         >
           Acceso funcionarios
-        </a>
+        </Link>
 
         {/* Botón menú móvil */}
         <button
@@ -74,13 +75,13 @@ function Header() {
               Ayuda
             </a>
 
-            <a
-              href="/admin"
+            <Link
+              to="/login"
               onClick={closeMenu}
               className="rounded-lg border border-blue-900 px-4 py-3 text-center font-semibold text-blue-900"
             >
               Acceso funcionarios
-            </a>
+            </Link>
           </div>
         </nav>
       )}
