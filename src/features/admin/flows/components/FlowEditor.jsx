@@ -22,12 +22,17 @@ import {
   Settings2,
   AlertCircle,
   ClipboardCheck,
+  Save,
 } from 'lucide-react'
 
 import FlowToolbar from './FlowToolbar'
 import FlowValidationPanel from './FlowValidationPanel'
 
-import { initialNodes, initialEdges } from '../data/initialFlow'
+import {
+  initialNodes as defaultNodes,
+  initialEdges as defaultEdges,
+} from '../data/initialFlow'
+
 import { validateFlow } from '../utils/validateFlow'
 
 import StartNode from './nodes/StartNode'
@@ -42,61 +47,76 @@ const nodeTypes = {
   condition: ConditionNode,
 }
 
-const preparedNodes = initialNodes.map((node) => {
-  const typeById = {
-    'start-1': 'start',
-    'question-1': 'question',
-    'answer-1': 'answer',
-    'condition-1': 'condition',
-  }
+function prepareNodes(sourceNodes) {
+  return sourceNodes.map((node) => {
+    const legacyTypes = {
+      input: 'start',
+      output: 'answer',
+    }
 
-  return {
-    ...node,
-    type: typeById[node.id] || node.type,
-    data: {
-      ...node.data,
-      content: node.data.content || '',
+    const typeById = {
+      'start-1': 'start',
+      'question-1': 'question',
+      'answer-1': 'answer',
+      'condition-1': 'condition',
+    }
 
-      ...(node.id === 'question-1' && {
-        alternatives: (node.data.alternatives || [
-          'Consulta general',
-          'Necesita asistencia',
-        ]).map((alternative, index) =>
-          typeof alternative === 'string'
-            ? {
-                id: `alternative-${index}`,
-                label: alternative,
-              }
-            : alternative
-        ),
-      }),
+    return {
+      ...node,
+      type: legacyTypes[node.type] || typeById[node.id] || node.type,
+      data: {
+        ...node.data,
+        content: node.data.content || '',
 
-      ...(node.id === 'condition-1' && {
-        conditions: node.data.conditions || [
-          { id: 'condition-yes', label: 'Sí' },
-          { id: 'condition-no', label: 'No' },
-        ],
-      }),
-    },
-  }
-})
+        ...(node.id === 'question-1' && {
+          alternatives: (node.data.alternatives || []).map(
+            (alternative, index) =>
+              typeof alternative === 'string'
+                ? {
+                    id: `alternative-${index}`,
+                    label: alternative,
+                  }
+                : alternative
+          ),
+        }),
 
-const preparedEdges = initialEdges.map((edge) => ({
-  ...edge,
-  ...(edge.id === 'edge-question-answer' && {
-    sourceHandle: 'alternative-0',
-  }),
-  ...(edge.id === 'edge-question-condition' && {
-    sourceHandle: 'alternative-1',
-  }),
-}))
+        ...(node.id === 'condition-1' && {
+          conditions: node.data.conditions || [
+            { id: 'condition-yes', label: 'Sí' },
+            { id: 'condition-no', label: 'No' },
+          ],
+        }),
+      },
+    }
+  })
+}
 
-function FlowEditorContent() {
-  const [nodes, setNodes, onNodesChange] =
-    useNodesState(preparedNodes)
+function prepareEdges(sourceEdges) {
+  return sourceEdges.map((edge) => ({
+    ...edge,
 
-  const [edges, setEdges, onEdgesChange] =
-    useEdgesState(preparedEdges)
+    ...(edge.id === 'edge-question-answer' && {
+      sourceHandle: 'alternative-0',
+    }),
+
+    ...(edge.id === 'edge-question-condition' && {
+      sourceHandle: 'alternative-1',
+    }),
+  }))
+}
+
+function FlowEditorContent({
+  initialNodes: flowNodes,
+  initialEdges: flowEdges,
+  onSave,
+}) {
+  const [nodes, setNodes, onNodesChange] = useNodesState(
+    prepareNodes(flowNodes || defaultNodes)
+  )
+
+  const [edges, setEdges, onEdgesChange] = useEdgesState(
+    prepareEdges(flowEdges || defaultEdges)
+  )
 
   const [selectedNodeId, setSelectedNodeId] = useState(null)
   const [selectedEdgeId, setSelectedEdgeId] = useState(null)
@@ -270,7 +290,7 @@ function FlowEditorContent() {
     }
 
     updateNodeData('alternatives', [
-      ...selectedNode.data.alternatives,
+      ...(selectedNode.data.alternatives || []),
       newAlternative,
     ])
   }
@@ -310,7 +330,7 @@ function FlowEditorContent() {
     }
 
     updateNodeData('conditions', [
-      ...selectedNode.data.conditions,
+      ...(selectedNode.data.conditions || []),
       newCondition,
     ])
   }
@@ -361,6 +381,15 @@ function FlowEditorContent() {
     })
   }
 
+  const handleSave = () => {
+    if (!onSave) return
+
+    onSave({
+      nodes,
+      edges,
+    })
+  }
+
   const isStartNode = selectedNode?.type === 'start'
 
   return (
@@ -384,6 +413,17 @@ function FlowEditorContent() {
             </span>
           )}
         </button>
+
+        {onSave && (
+          <button
+            type="button"
+            onClick={handleSave}
+            className="absolute left-52 top-4 z-10 flex items-center gap-2 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-semibold text-primary shadow-sm transition hover:bg-slate-50"
+          >
+            <Save size={18} />
+            Guardar
+          </button>
+        )}
 
         <ReactFlow
           nodes={nodes}
@@ -456,6 +496,7 @@ function FlowEditorContent() {
               <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
                 Tipo de nodo
               </p>
+
               <p className="mt-2 text-sm font-medium capitalize text-primary">
                 {selectedNode.type}
               </p>
@@ -587,6 +628,7 @@ function FlowEditorContent() {
                 </p>
               </div>
             )}
+
           </div>
 
           <div className="space-y-2 border-t border-border p-4">
@@ -610,11 +652,13 @@ function FlowEditorContent() {
               Eliminar nodo
             </button>
           </div>
+
         </aside>
       )}
 
       {selectedEdgeId && (
         <aside className="flex w-80 shrink-0 flex-col border-l border-border bg-white">
+
           <div className="flex items-center justify-between border-b border-border p-5">
             <h2 className="font-semibold text-primary">
               Conexión seleccionada
@@ -646,6 +690,7 @@ function FlowEditorContent() {
               Eliminar conexión
             </button>
           </div>
+
         </aside>
       )}
 
@@ -653,10 +698,18 @@ function FlowEditorContent() {
   )
 }
 
-function FlowEditor() {
+function FlowEditor({
+  initialNodes,
+  initialEdges,
+  onSave,
+}) {
   return (
     <ReactFlowProvider>
-      <FlowEditorContent />
+      <FlowEditorContent
+        initialNodes={initialNodes}
+        initialEdges={initialEdges}
+        onSave={onSave}
+      />
     </ReactFlowProvider>
   )
 }
