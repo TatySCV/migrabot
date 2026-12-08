@@ -1,113 +1,132 @@
+import { useState } from "react";
 
-import { useState } from 'react'
+import AdminLayout from "../components/AdminLayout";
+import FlowEditor from "../flows/components/FlowEditor";
+import FlowsList from "../flows/components/list/FlowsList";
 
-import AdminLayout from '../components/AdminLayout'
-import FlowEditor from '../flows/components/FlowEditor'
-import FlowsList from '../flows/components/list/FlowsList'
+import { getFlows, saveFlows } from "../flows/services/flowStorage";
 
-import {
-  getFlows,
-  saveFlows,
-} from '../flows/services/flowStorage'
-
-import {
-  getCategories,
-} from '../categories/services/categoryStorage'
+import { getCategories } from "../categories/services/categoryStorage";
 
 const emptyMetadata = {
-  name: '',
-  description: '',
-  category: '',
-}
+  name: "",
+  description: "",
+  category: "",
+};
+
+import { validateFlow } from "../flows/utils/validateFlow";
 
 function FlowsPage() {
-  const [flows, setFlows] = useState(() => getFlows())
-  const [categories] = useState(() => getCategories())
-  const [currentView, setCurrentView] = useState('list')
-  const [selectedFlowId, setSelectedFlowId] = useState(null)
-  const [metadata, setMetadata] = useState(emptyMetadata)
-  const [editorSession, setEditorSession] = useState(0)
+  const [flows, setFlows] = useState(() => getFlows());
+  const [categories] = useState(() => getCategories());
+  const [currentView, setCurrentView] = useState("list");
+  const [selectedFlowId, setSelectedFlowId] = useState(null);
+  const [metadata, setMetadata] = useState(emptyMetadata);
+  const [editorSession, setEditorSession] = useState(0);
 
-  const activeCategories = categories.filter(
-    (category) => category.active
-  )
+  const activeCategories = categories.filter((category) => category.active);
 
-  const selectedFlow = flows.find(
-    (flow) => flow.id === selectedFlowId
-  )
+  const selectedFlow = flows.find((flow) => flow.id === selectedFlowId);
 
   const handleCreate = () => {
-    setSelectedFlowId(null)
-    setMetadata(emptyMetadata)
-    setEditorSession((current) => current + 1)
-    setCurrentView('details')
-  }
+    setSelectedFlowId(null);
+    setMetadata(emptyMetadata);
+    setEditorSession((current) => current + 1);
+    setCurrentView("details");
+  };
 
   const handleEdit = (flow) => {
-    setSelectedFlowId(flow.id)
+    setSelectedFlowId(flow.id);
 
-    const category = categories.find(
-      (item) => item.id === flow.categoryId
-    )
+    const category = categories.find((item) => item.id === flow.categoryId);
 
     setMetadata({
-      name: flow.name || '',
-      description: flow.description || '',
-      category: category?.name || flow.category || '',
-    })
+      name: flow.name || "",
+      description: flow.description || "",
+      category: category?.name || flow.category || "",
+    });
 
-    setCurrentView('details')
-  }
+    setCurrentView("details");
+  };
 
   const handleViewVersions = (flow) => {
-    setSelectedFlowId(flow.id)
-    setCurrentView('versions')
-  }
+    setSelectedFlowId(flow.id);
+    setCurrentView("versions");
+  };
 
   const handleDelete = (flow) => {
     const confirmed = window.confirm(
-      `¿Estás segura de que deseas eliminar el flujo "${flow.name}"?\n\nEsta acción no se puede deshacer.`
-    )
+      `¿Estás segura de que deseas eliminar el flujo "${flow.name}"?\n\nEsta acción no se puede deshacer.`,
+    );
 
-    if (!confirmed) return
+    if (!confirmed) return;
 
-    const updatedFlows = flows.filter(
-      (item) => item.id !== flow.id
-    )
+    const updatedFlows = flows.filter((item) => item.id !== flow.id);
 
-    const saved = saveFlows(updatedFlows)
+    const saved = saveFlows(updatedFlows);
 
     if (!saved) {
-      window.alert('No fue posible eliminar el flujo.')
-      return
+      window.alert("No fue posible eliminar el flujo.");
+      return;
     }
 
-    setFlows(updatedFlows)
+    setFlows(updatedFlows);
 
     if (selectedFlowId === flow.id) {
-      setSelectedFlowId(null)
-      setCurrentView('list')
-      setMetadata(emptyMetadata)
+      setSelectedFlowId(null);
+      setCurrentView("list");
+      setMetadata(emptyMetadata);
     }
 
-    window.alert('Flujo eliminado correctamente.')
-  }
+    window.alert("Flujo eliminado correctamente.");
+  };
 
   const handleTogglePublish = (flow) => {
-    const isPublished = flow.status === 'published'
-    const nextStatus = isPublished ? 'draft' : 'published'
+    const isPublished = flow.status === "published";
 
-    const action = isPublished
-      ? 'retirar de publicación'
-      : 'publicar'
+    // La validación solo se exige al publicar.
+    // Retirar una publicación siempre debe estar permitido.
+    if (!isPublished) {
+      const validation = validateFlow(flow.nodes || [], flow.edges || []);
+
+      const hasErrors = validation.errors.length > 0;
+      const hasWarnings = validation.warnings.length > 0;
+
+      if (hasErrors || hasWarnings) {
+        const errorMessages = validation.errors.map(
+          (error) => `• ${error.message}`,
+        );
+
+        const warningMessages = validation.warnings.map(
+          (warning) => `• ${warning.message}`,
+        );
+
+        const details = [...errorMessages, ...warningMessages].join("\n");
+
+        window.alert(
+          `No es posible publicar este flujo.\n\n` +
+            `El validador encontró:\n` +
+            `${validation.errors.length} errores y ` +
+            `${validation.warnings.length} advertencias.\n\n` +
+            `${details}\n\n` +
+            `Puedes guardar el flujo como borrador y corregir estos problemas antes de publicarlo.`,
+        );
+
+        return;
+      }
+    }
+
+    const nextStatus = isPublished ? "draft" : "published";
+
+    const action = isPublished ? "retirar de publicación" : "publicar";
 
     const confirmed = window.confirm(
-      `¿Estás segura de que deseas ${action} el flujo "${flow.name}"?`
-    )
+      `¿Estás segura de que deseas ${action} el flujo "${flow.name}"?`,
+    );
 
-    if (!confirmed) return
+    if (!confirmed) return;
 
-    const updatedAt = new Date().toISOString().slice(0, 10)
+    const updatedAt = new Date().toISOString().slice(0, 10);
 
     const updatedFlows = flows.map((item) =>
       item.id === flow.id
@@ -116,59 +135,59 @@ function FlowsPage() {
             status: nextStatus,
             updatedAt,
           }
-        : item
-    )
+        : item,
+    );
 
-    const saved = saveFlows(updatedFlows)
+    const saved = saveFlows(updatedFlows);
 
     if (!saved) {
-      window.alert('No fue posible actualizar el estado del flujo.')
-      return
+      window.alert("No fue posible actualizar el estado del flujo.");
+      return;
     }
 
-    setFlows(updatedFlows)
+    setFlows(updatedFlows);
 
     window.alert(
-      nextStatus === 'published'
-        ? 'Flujo publicado correctamente.'
-        : 'El flujo dejó de estar publicado.'
-    )
-  }
+      nextStatus === "published"
+        ? "Flujo publicado correctamente."
+        : "El flujo dejó de estar publicado.",
+    );
+  };
 
   const handleMetadataChange = (event) => {
-    const { name, value } = event.target
+    const { name, value } = event.target;
 
     setMetadata((current) => ({
       ...current,
       [name]: value,
-    }))
-  }
+    }));
+  };
 
   const handleMetadataSubmit = (event) => {
-    event.preventDefault()
+    event.preventDefault();
 
     const categoryExists = activeCategories.some(
-      (category) => category.name === metadata.category
-    )
+      (category) => category.name === metadata.category,
+    );
 
     if (!categoryExists) {
-      window.alert('Selecciona una categoría activa.')
-      return
+      window.alert("Selecciona una categoría activa.");
+      return;
     }
 
-    setCurrentView('editor')
-  }
+    setCurrentView("editor");
+  };
 
   const handleSaveFlow = ({ nodes, edges }) => {
-    const updatedAt = new Date().toISOString().slice(0, 10)
+    const updatedAt = new Date().toISOString().slice(0, 10);
 
     const selectedCategory = categories.find(
-      (category) => category.name === metadata.category
-    )
+      (category) => category.name === metadata.category,
+    );
 
     if (!selectedCategory) {
-      window.alert('No fue posible identificar la categoría seleccionada.')
-      return
+      window.alert("No fue posible identificar la categoría seleccionada.");
+      return;
     }
 
     const updatedFlows = selectedFlow
@@ -183,7 +202,7 @@ function FlowsPage() {
                 edges,
                 updatedAt,
               }
-            : flow
+            : flow,
         )
       : [
           ...flows,
@@ -192,42 +211,42 @@ function FlowsPage() {
             name: metadata.name,
             description: metadata.description,
             categoryId: selectedCategory.id,
-            status: 'draft',
+            status: "draft",
             version: 1,
             updatedAt,
             nodes,
             edges,
             versions: [],
           },
-        ]
+        ];
 
-    const saved = saveFlows(updatedFlows)
+    const saved = saveFlows(updatedFlows);
 
     if (!saved) {
-      window.alert('No fue posible guardar el flujo.')
-      return
+      window.alert("No fue posible guardar el flujo.");
+      return;
     }
 
-    setFlows(updatedFlows)
-    window.alert('Flujo guardado correctamente.')
-    setSelectedFlowId(null)
-    setCurrentView('list')
-  }
+    setFlows(updatedFlows);
+    window.alert("Flujo guardado correctamente.");
+    setSelectedFlowId(null);
+    setCurrentView("list");
+  };
 
   const handleBackToList = () => {
-    setCurrentView('list')
-    setSelectedFlowId(null)
-    setMetadata(emptyMetadata)
-  }
+    setCurrentView("list");
+    setSelectedFlowId(null);
+    setMetadata(emptyMetadata);
+  };
 
   const handleBackToDetails = () => {
-    setCurrentView('details')
-  }
+    setCurrentView("details");
+  };
 
   return (
     <AdminLayout>
       <section>
-        {currentView === 'list' && (
+        {currentView === "list" && (
           <FlowsList
             flows={flows}
             categories={categories}
@@ -239,7 +258,7 @@ function FlowsPage() {
           />
         )}
 
-        {currentView === 'details' && (
+        {currentView === "details" && (
           <div className="max-w-3xl space-y-6">
             <div>
               <button
@@ -251,9 +270,7 @@ function FlowsPage() {
               </button>
 
               <h1 className="text-2xl font-bold text-primary">
-                {selectedFlow
-                  ? 'Editar información del flujo'
-                  : 'Crear flujo'}
+                {selectedFlow ? "Editar información del flujo" : "Crear flujo"}
               </h1>
 
               <p className="mt-2 text-sm text-text-muted">
@@ -328,10 +345,7 @@ function FlowsPage() {
                   </option>
 
                   {activeCategories.map((category) => (
-                    <option
-                      key={category.id}
-                      value={category.name}
-                    >
+                    <option key={category.id} value={category.name}>
                       {category.name}
                     </option>
                   ))}
@@ -339,8 +353,7 @@ function FlowsPage() {
                   {selectedFlow &&
                     metadata.category &&
                     !activeCategories.some(
-                      (category) =>
-                        category.name === metadata.category
+                      (category) => category.name === metadata.category,
                     ) && (
                       <option value={metadata.category}>
                         {metadata.category} (inactiva)
@@ -350,8 +363,8 @@ function FlowsPage() {
 
                 {activeCategories.length === 0 && (
                   <p className="mt-2 text-xs text-amber-700">
-                    No hay categorías activas. Crea o activa una categoría
-                    antes de continuar.
+                    No hay categorías activas. Crea o activa una categoría antes
+                    de continuar.
                   </p>
                 )}
               </div>
@@ -377,7 +390,7 @@ function FlowsPage() {
           </div>
         )}
 
-        {currentView === 'editor' && (
+        {currentView === "editor" && (
           <>
             <div className="mb-6">
               <button
@@ -406,7 +419,7 @@ function FlowsPage() {
           </>
         )}
 
-        {currentView === 'versions' && selectedFlow && (
+        {currentView === "versions" && selectedFlow && (
           <div className="space-y-5">
             <button
               type="button"
@@ -432,9 +445,9 @@ function FlowsPage() {
               </p>
 
               <p className="mt-2 text-sm text-text-muted">
-                {selectedFlow.status === 'published'
-                  ? 'Esta versión está publicada.'
-                  : 'Esta versión todavía es un borrador.'}
+                {selectedFlow.status === "published"
+                  ? "Esta versión está publicada."
+                  : "Esta versión todavía es un borrador."}
               </p>
 
               <p className="mt-4 text-xs text-text-muted">
@@ -446,7 +459,7 @@ function FlowsPage() {
         )}
       </section>
     </AdminLayout>
-  )
+  );
 }
 
-export default FlowsPage
+export default FlowsPage;

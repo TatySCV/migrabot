@@ -1,3 +1,4 @@
+
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -8,15 +9,18 @@ import {
   MessageCircle,
   ExternalLink,
   AlertCircle,
+  Headset,
+  Send,
 } from 'lucide-react'
 
 import { getFlows } from '../../admin/flows/services/flowStorage'
+
+const SUPPORT_STORAGE_KEY = 'migrabot_support_requests_v1'
 
 function normalizeNodeType(node) {
   if (node.type === 'input') return 'start'
   if (node.type === 'output') return 'answer'
 
-  // Compatibilidad con los nodos iniciales antiguos.
   if (node.type === 'default') {
     if (node.id === 'question-1') return 'question'
     if (node.id === 'condition-1') return 'condition'
@@ -46,8 +50,6 @@ function getOptionEdge(edges, node, option, index) {
 
   if (exactEdge) return exactEdge
 
-  // Compatibilidad con los identificadores alternative-0,
-  // alternative-1 que utiliza FlowEditor para conexiones antiguas.
   const legacyHandle = `alternative-${index}`
 
   return edges.find(
@@ -55,6 +57,18 @@ function getOptionEdge(edges, node, option, index) {
       edge.source === node.id &&
       edge.sourceHandle === legacyHandle
   ) || null
+}
+
+function getInitialSupportRequests() {
+  try {
+    const stored = localStorage.getItem(SUPPORT_STORAGE_KEY)
+    const parsed = stored ? JSON.parse(stored) : []
+
+    return Array.isArray(parsed) ? parsed : []
+  } catch (error) {
+    console.error('Error al recuperar solicitudes:', error)
+    return []
+  }
 }
 
 function OrientationPage() {
@@ -71,16 +85,27 @@ function OrientationPage() {
   const nodes = flow?.nodes || []
   const edges = flow?.edges || []
 
-  const startNode = useMemo(() => {
-    return nodes.find(
-      (node) => normalizeNodeType(node) === 'start'
-    )
-  }, [nodes])
+  const startNode = useMemo(
+    () =>
+      nodes.find(
+        (node) => normalizeNodeType(node) === 'start'
+      ),
+    [nodes]
+  )
 
   const [currentNodeId, setCurrentNodeId] = useState(null)
   const [messages, setMessages] = useState([])
+  const [history, setHistory] = useState([])
   const [started, setStarted] = useState(false)
   const [finished, setFinished] = useState(false)
+
+  const [showSupportForm, setShowSupportForm] = useState(false)
+  const [supportSubmitted, setSupportSubmitted] = useState(false)
+  const [supportForm, setSupportForm] = useState({
+    name: '',
+    email: '',
+    message: '',
+  })
 
   const currentNode = nodes.find(
     (node) => node.id === currentNodeId
@@ -126,17 +151,25 @@ function OrientationPage() {
           getNodeLabel(nextNode),
         sources: nextNode.data?.sources || [],
       })
-    } else if (nextType === 'question' || nextType === 'condition') {
-      addMessage({
-        type: 'bot',
-        content: getNodeLabel(nextNode),
-      })
     } else {
       addMessage({
         type: 'bot',
-        content: getNodeContent(nextNode) || getNodeLabel(nextNode),
+        content:
+          getNodeContent(nextNode) ||
+          getNodeLabel(nextNode),
       })
     }
+  }
+
+  const saveHistory = () => {
+    setHistory((currentHistory) => [
+      ...currentHistory,
+      {
+        currentNodeId,
+        messages: [...messages],
+        finished,
+      },
+    ])
   }
 
   const handleStart = () => {
@@ -157,7 +190,8 @@ function OrientationPage() {
       setFinished(true)
       addMessage({
         type: 'bot',
-        content: 'Esta orientación todavía no tiene un recorrido configurado.',
+        content:
+          'Esta orientación todavía no tiene un recorrido configurado.',
       })
       return
     }
@@ -175,6 +209,8 @@ function OrientationPage() {
       index
     )
 
+    saveHistory()
+
     addMessage({
       type: 'user',
       content: option.label,
@@ -184,7 +220,7 @@ function OrientationPage() {
       addMessage({
         type: 'bot',
         content:
-          'No hay una continuación configurada para esta alternativa. Te recomendamos volver al inicio o consultar otra orientación.',
+          'No hay una continuación configurada para esta alternativa. Puedes volver al paso anterior o solicitar asistencia.',
       })
       setFinished(true)
       return
@@ -199,6 +235,7 @@ function OrientationPage() {
     const edge = getOutgoingEdge(edges, currentNode.id)
 
     if (!edge) {
+      saveHistory()
       setFinished(true)
       addMessage({
         type: 'bot',
@@ -207,14 +244,90 @@ function OrientationPage() {
       return
     }
 
+    saveHistory()
     moveToNode(edge.target)
+  }
+
+  const handleBack = () => {
+    if (history.length === 0) return
+
+    const previousState = history[history.length - 1]
+
+    setCurrentNodeId(previousState.currentNodeId)
+    setMessages(previousState.messages)
+    setFinished(previousState.finished)
+    setHistory((currentHistory) => currentHistory.slice(0, -1))
+    setShowSupportForm(false)
   }
 
   const handleRestart = () => {
     setCurrentNodeId(null)
     setMessages([])
+    setHistory([])
     setStarted(false)
     setFinished(false)
+    setShowSupportForm(false)
+    setSupportSubmitted(false)
+    setSupportForm({
+      name: '',
+      email: '',
+      message: '',
+    })
+  }
+
+  const handleSupportFormChange = (event) => {
+    const { name, value } = event.target
+
+    setSupportForm((current) => ({
+      ...current,
+      [name]: value,
+    }))
+  }
+
+  const handleSupportSubmit = (event) => {
+    event.preventDefault()
+
+    const name = supportForm.name.trim()
+    const email = supportForm.email.trim()
+    const message = supportForm.message.trim()
+
+    if (!name || !email || !message) return
+
+    const newRequest = {
+      id: `request-${Date.now()}`,
+      name,
+      email,
+      subject: `Asistencia: ${flow.name}`,
+      message: [
+        `Orientación seleccionada: ${flow.name}`,
+        `Identificador del flujo: ${flow.id}`,
+        '',
+        'Consulta de la persona:',
+        message,
+      ].join('\n'),
+      status: 'pending',
+      assignedTo: '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      responses: [],
+    }
+
+    try {
+      const currentRequests = getInitialSupportRequests()
+
+      localStorage.setItem(
+        SUPPORT_STORAGE_KEY,
+        JSON.stringify([...currentRequests, newRequest])
+      )
+
+      setSupportSubmitted(true)
+      setShowSupportForm(false)
+    } catch (error) {
+      console.error('Error al enviar solicitud:', error)
+      window.alert(
+        'No fue posible enviar tu solicitud. Inténtalo nuevamente.'
+      )
+    }
   }
 
   const options = useMemo(() => {
@@ -307,7 +420,6 @@ function OrientationPage() {
 
   return (
     <main className="min-h-screen bg-background">
-      {/* Encabezado */}
       <header className="border-b border-border bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-4">
           <Link
@@ -344,7 +456,6 @@ function OrientationPage() {
       </header>
 
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
-        {/* Información del flujo */}
         <div className="mb-8 text-center">
           <span className="text-xs font-semibold uppercase tracking-wider text-secondary-dark">
             Orientación migratoria
@@ -361,7 +472,6 @@ function OrientationPage() {
           )}
         </div>
 
-        {/* Conversación */}
         <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
           <div className="flex items-center gap-3 border-b border-border bg-white px-5 py-4">
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -425,8 +535,7 @@ function OrientationPage() {
 
                       <div className="space-y-2">
                         {message.sources.map((source, index) => {
-                          const sourceUrl =
-                            source.url || source.href
+                          const sourceUrl = source.url || source.href
 
                           return (
                             <div
@@ -476,10 +585,29 @@ function OrientationPage() {
                 </div>
               </div>
             )}
+
+            {supportSubmitted && (
+              <div className="flex justify-start">
+                <div className="flex max-w-[90%] items-start gap-2 rounded-2xl rounded-tl-sm border border-green-200 bg-green-50 p-4 text-green-800 shadow-sm">
+                  <CheckCircle2
+                    size={18}
+                    className="mt-0.5 shrink-0"
+                  />
+
+                  <div>
+                    <p className="text-sm font-semibold">
+                      Solicitud registrada
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed">
+                      Tu solicitud quedó registrada para su revisión. Gracias por contactarnos.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Acciones y alternativas */}
-          <div className="border-t border-border bg-white p-4 sm:p-6">
+          <div className="space-y-5 border-t border-border bg-white p-4 sm:p-6">
             {!started ? (
               <button
                 type="button"
@@ -507,9 +635,7 @@ function OrientationPage() {
                             <button
                               key={option.id}
                               type="button"
-                              onClick={() =>
-                                handleOption(option, index)
-                              }
+                              onClick={() => handleOption(option, index)}
                               className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-white px-4 py-3 text-left text-sm font-medium text-primary transition hover:border-primary hover:bg-primary/5"
                             >
                               <span>{option.label}</span>
@@ -539,6 +665,125 @@ function OrientationPage() {
                   </button>
                 )}
 
+                {history.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleBack}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-border px-5 py-3 text-sm font-semibold text-primary transition hover:bg-background"
+                  >
+                    <ArrowLeft size={17} />
+                    Volver al paso anterior
+                  </button>
+                )}
+
+                {!supportSubmitted && (
+                  <div className="border-t border-border pt-4">
+                    {!showSupportForm ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowSupportForm(true)}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-primary transition hover:bg-primary/5"
+                      >
+                        <Headset size={18} />
+                        ¿Necesitas más ayuda? Solicitar asistencia
+                      </button>
+                    ) : (
+                      <form
+                        onSubmit={handleSupportSubmit}
+                        className="space-y-4 rounded-xl border border-border bg-background p-4"
+                      >
+                        <div>
+                          <h3 className="font-semibold text-primary">
+                            Solicitar asistencia
+                          </h3>
+                          <p className="mt-1 text-sm leading-relaxed text-text-muted">
+                            Completa tus datos y cuéntanos qué necesitas. Tu consulta quedará registrada para su revisión.
+                          </p>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="support-name"
+                            className="mb-1.5 block text-sm font-medium text-text"
+                          >
+                            Nombre completo
+                          </label>
+                          <input
+                            id="support-name"
+                            name="name"
+                            value={supportForm.name}
+                            onChange={handleSupportFormChange}
+                            required
+                            maxLength={120}
+                            autoComplete="name"
+                            className="w-full rounded-lg border border-border bg-white px-3 py-3 text-sm outline-none focus:border-primary"
+                            placeholder="Tu nombre"
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="support-email"
+                            className="mb-1.5 block text-sm font-medium text-text"
+                          >
+                            Correo electrónico
+                          </label>
+                          <input
+                            id="support-email"
+                            name="email"
+                            type="email"
+                            value={supportForm.email}
+                            onChange={handleSupportFormChange}
+                            required
+                            maxLength={254}
+                            autoComplete="email"
+                            className="w-full rounded-lg border border-border bg-white px-3 py-3 text-sm outline-none focus:border-primary"
+                            placeholder="nombre@correo.com"
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="support-message"
+                            className="mb-1.5 block text-sm font-medium text-text"
+                          >
+                            ¿En qué podemos ayudarte?
+                          </label>
+                          <textarea
+                            id="support-message"
+                            name="message"
+                            value={supportForm.message}
+                            onChange={handleSupportFormChange}
+                            required
+                            maxLength={3000}
+                            rows={4}
+                            className="w-full resize-y rounded-lg border border-border bg-white px-3 py-3 text-sm outline-none focus:border-primary"
+                            placeholder="Describe brevemente tu consulta..."
+                          />
+                        </div>
+
+                        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setShowSupportForm(false)}
+                            className="rounded-lg border border-border px-4 py-3 text-sm font-medium text-text-muted hover:bg-white"
+                          >
+                            Cancelar
+                          </button>
+
+                          <button
+                            type="submit"
+                            className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90"
+                          >
+                            <Send size={16} />
+                            Enviar solicitud
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
+
                 {finished && (
                   <button
                     type="button"
@@ -556,7 +801,7 @@ function OrientationPage() {
 
         <p className="mt-5 text-center text-xs leading-relaxed text-text-muted">
           Esta orientación entrega información sobre el procedimiento seleccionado.
-          Si necesitas asistencia adicional, utiliza los canales oficiales correspondientes.
+          Si necesitas asistencia adicional, puedes registrar una solicitud.
         </p>
       </div>
     </main>
