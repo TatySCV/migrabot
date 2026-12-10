@@ -11,11 +11,14 @@ import {
   AlertCircle,
   Headset,
   Send,
+  Copy,
+  TicketCheck,
 } from 'lucide-react'
 
 import { getFlows } from '../../admin/flows/services/flowStorage'
 
 const SUPPORT_STORAGE_KEY = 'migrabot_support_requests_v1'
+const COUNTER_STORAGE_KEY = 'migrabot_support_counter_v1'
 
 function normalizeNodeType(node) {
   if (node.type === 'input') return 'start'
@@ -71,6 +74,39 @@ function getInitialSupportRequests() {
   }
 }
 
+function generateTrackingNumber() {
+  const year = new Date().getFullYear()
+  const requests = getInitialSupportRequests()
+
+  const currentYearNumbers = requests
+    .map((request) => request.trackingNumber)
+    .filter((number) =>
+      typeof number === 'string' &&
+      number.startsWith(`MG-${year}-`)
+    )
+    .map((number) => Number(number.split('-')[2]))
+    .filter(Number.isFinite)
+
+  const storedCounter = Number(
+    localStorage.getItem(COUNTER_STORAGE_KEY)
+  ) || 0
+
+  const highestNumber = Math.max(
+    storedCounter,
+    ...currentYearNumbers,
+    0
+  )
+
+  const nextNumber = highestNumber + 1
+
+  localStorage.setItem(
+    COUNTER_STORAGE_KEY,
+    String(nextNumber)
+  )
+
+  return `MG-${year}-${String(nextNumber).padStart(6, '0')}`
+}
+
 function OrientationPage() {
   const { flowId } = useParams()
 
@@ -101,6 +137,7 @@ function OrientationPage() {
 
   const [showSupportForm, setShowSupportForm] = useState(false)
   const [supportSubmitted, setSupportSubmitted] = useState(false)
+  const [submittedRequest, setSubmittedRequest] = useState(null)
   const [supportForm, setSupportForm] = useState({
     name: '',
     email: '',
@@ -268,6 +305,7 @@ function OrientationPage() {
     setFinished(false)
     setShowSupportForm(false)
     setSupportSubmitted(false)
+    setSubmittedRequest(null)
     setSupportForm({
       name: '',
       email: '',
@@ -293,39 +331,60 @@ function OrientationPage() {
 
     if (!name || !email || !message) return
 
-    const newRequest = {
-      id: `request-${Date.now()}`,
-      name,
-      email,
-      subject: `Asistencia: ${flow.name}`,
-      message: [
-        `Orientación seleccionada: ${flow.name}`,
-        `Identificador del flujo: ${flow.id}`,
-        '',
-        'Consulta de la persona:',
-        message,
-      ].join('\n'),
-      status: 'pending',
-      assignedTo: '',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      responses: [],
-    }
-
     try {
       const currentRequests = getInitialSupportRequests()
+      const trackingNumber = generateTrackingNumber()
+      const now = new Date().toISOString()
+
+      const newRequest = {
+        id: `request-${Date.now()}`,
+        trackingNumber,
+        name,
+        email,
+        subject: `Asistencia: ${flow.name}`,
+        message: [
+          `Orientación seleccionada: ${flow.name}`,
+          `Identificador del flujo: ${flow.id}`,
+          '',
+          'Consulta de la persona:',
+          message,
+        ].join('\n'),
+        status: 'pending',
+        assignedTo: '',
+        createdAt: now,
+        updatedAt: now,
+        responses: [],
+      }
 
       localStorage.setItem(
         SUPPORT_STORAGE_KEY,
         JSON.stringify([...currentRequests, newRequest])
       )
 
+      setSubmittedRequest(newRequest)
       setSupportSubmitted(true)
       setShowSupportForm(false)
     } catch (error) {
-      console.error('Error al enviar solicitud:', error)
+      console.error('Error al registrar solicitud:', error)
+
       window.alert(
-        'No fue posible enviar tu solicitud. Inténtalo nuevamente.'
+        'No fue posible registrar tu solicitud. Inténtalo nuevamente.'
+      )
+    }
+  }
+
+  const handleCopyTrackingNumber = async () => {
+    if (!submittedRequest?.trackingNumber) return
+
+    try {
+      await navigator.clipboard.writeText(
+        submittedRequest.trackingNumber
+      )
+
+      window.alert('Número de seguimiento copiado.')
+    } catch {
+      window.alert(
+        `Tu número de seguimiento es: ${submittedRequest.trackingNumber}`
       )
     }
   }
@@ -364,10 +423,7 @@ function OrientationPage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background px-5 py-12">
         <div className="w-full max-w-lg rounded-2xl border border-border bg-white p-8 text-center shadow-sm">
-          <AlertCircle
-            size={42}
-            className="mx-auto text-amber-500"
-          />
+          <AlertCircle size={42} className="mx-auto text-amber-500" />
 
           <h1 className="mt-5 text-2xl font-bold text-primary">
             Orientación no disponible
@@ -393,10 +449,7 @@ function OrientationPage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background px-5 py-12">
         <div className="w-full max-w-lg rounded-2xl border border-border bg-white p-8 text-center shadow-sm">
-          <AlertCircle
-            size={42}
-            className="mx-auto text-amber-500"
-          />
+          <AlertCircle size={42} className="mx-auto text-amber-500" />
 
           <h1 className="mt-5 text-2xl font-bold text-primary">
             Orientación en preparación
@@ -427,19 +480,14 @@ function OrientationPage() {
             className="inline-flex items-center gap-2 text-sm font-medium text-text-muted transition hover:text-primary"
           >
             <ArrowLeft size={18} />
-            <span className="hidden sm:inline">
-              Volver al inicio
-            </span>
+            <span className="hidden sm:inline">Volver al inicio</span>
           </Link>
 
           <div className="flex items-center gap-2 text-primary">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">
               <MessageCircle size={19} />
             </div>
-
-            <span className="text-sm font-bold">
-              Migrabot
-            </span>
+            <span className="text-sm font-bold">Migrabot</span>
           </div>
 
           <button
@@ -448,9 +496,7 @@ function OrientationPage() {
             className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-primary transition hover:bg-background sm:text-sm"
           >
             <RotateCcw size={15} />
-            <span className="hidden sm:inline">
-              Reiniciar
-            </span>
+            <span className="hidden sm:inline">Reiniciar</span>
           </button>
         </div>
       </header>
@@ -482,7 +528,6 @@ function OrientationPage() {
               <p className="text-sm font-semibold text-primary">
                 Asistente de orientación
               </p>
-
               <p className="text-xs text-text-muted">
                 Selecciona una alternativa para continuar
               </p>
@@ -490,9 +535,7 @@ function OrientationPage() {
 
             <div className="ml-auto flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-green-500" />
-              <span className="text-xs text-text-muted">
-                Disponible
-              </span>
+              <span className="text-xs text-text-muted">Disponible</span>
             </div>
           </div>
 
@@ -511,9 +554,7 @@ function OrientationPage() {
               <div
                 key={message.id}
                 className={`flex ${
-                  message.type === 'user'
-                    ? 'justify-end'
-                    : 'justify-start'
+                  message.type === 'user' ? 'justify-end' : 'justify-start'
                 }`}
               >
                 <div
@@ -549,16 +590,12 @@ function OrientationPage() {
                                   rel="noreferrer"
                                   className="inline-flex items-center gap-1 font-medium text-primary underline hover:opacity-80"
                                 >
-                                  {source.name ||
-                                    source.title ||
-                                    'Consultar fuente'}
+                                  {source.name || source.title || 'Consultar fuente'}
                                   <ExternalLink size={12} />
                                 </a>
                               ) : (
                                 <p className="text-text-muted">
-                                  • {source.name ||
-                                    source.title ||
-                                    'Fuente asociada'}
+                                  • {source.name || source.title || 'Fuente asociada'}
                                 </p>
                               )}
                             </div>
@@ -574,11 +611,7 @@ function OrientationPage() {
             {finished && (
               <div className="flex justify-start">
                 <div className="flex max-w-[90%] items-start gap-2 rounded-2xl rounded-tl-sm border border-green-200 bg-green-50 p-4 text-green-800 shadow-sm">
-                  <CheckCircle2
-                    size={18}
-                    className="mt-0.5 shrink-0"
-                  />
-
+                  <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
                   <p className="text-sm leading-relaxed">
                     Has finalizado esta orientación.
                   </p>
@@ -586,23 +619,51 @@ function OrientationPage() {
               </div>
             )}
 
-            {supportSubmitted && (
-              <div className="flex justify-start">
-                <div className="flex max-w-[90%] items-start gap-2 rounded-2xl rounded-tl-sm border border-green-200 bg-green-50 p-4 text-green-800 shadow-sm">
-                  <CheckCircle2
-                    size={18}
-                    className="mt-0.5 shrink-0"
-                  />
+            {supportSubmitted && submittedRequest && (
+              <div className="rounded-2xl border border-green-200 bg-green-50 p-5 text-green-900 shadow-sm">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 size={20} />
+                  <p className="font-semibold">
+                    ¡Tu solicitud fue registrada!
+                  </p>
+                </div>
 
-                  <div>
-                    <p className="text-sm font-semibold">
-                      Solicitud registrada
+                <p className="mt-2 text-sm leading-relaxed">
+                  Conserva tu número de seguimiento para consultar el estado de tu solicitud.
+                </p>
+
+                <div className="mt-4 rounded-xl border border-green-200 bg-white p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                    Número de seguimiento
+                  </p>
+
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xl font-bold tracking-wide text-primary">
+                      {submittedRequest.trackingNumber}
                     </p>
-                    <p className="mt-1 text-sm leading-relaxed">
-                      Tu solicitud quedó registrada para su revisión. Gracias por contactarnos.
-                    </p>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyTrackingNumber}
+                      className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-primary hover:bg-background"
+                    >
+                      <Copy size={14} />
+                      Copiar
+                    </button>
                   </div>
                 </div>
+
+                <Link
+                  to="/consultar-solicitud"
+                  className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary underline"
+                >
+                  Consultar estado de mi solicitud
+                  <ArrowRight size={16} />
+                </Link>
+
+                <p className="mt-3 text-xs leading-relaxed text-green-800">
+                  Este número es provisional y se genera en este navegador. La numeración definitiva y las notificaciones por correo se habilitarán al conectar el sistema con el servidor.
+                </p>
               </div>
             )}
           </div>
@@ -639,10 +700,7 @@ function OrientationPage() {
                               className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-white px-4 py-3 text-left text-sm font-medium text-primary transition hover:border-primary hover:bg-primary/5"
                             >
                               <span>{option.label}</span>
-                              <ArrowRight
-                                size={17}
-                                className="shrink-0"
-                              />
+                              <ArrowRight size={17} className="shrink-0" />
                             </button>
                           ))}
                         </div>
@@ -702,10 +760,7 @@ function OrientationPage() {
                         </div>
 
                         <div>
-                          <label
-                            htmlFor="support-name"
-                            className="mb-1.5 block text-sm font-medium text-text"
-                          >
+                          <label htmlFor="support-name" className="mb-1.5 block text-sm font-medium text-text">
                             Nombre completo
                           </label>
                           <input
@@ -722,10 +777,7 @@ function OrientationPage() {
                         </div>
 
                         <div>
-                          <label
-                            htmlFor="support-email"
-                            className="mb-1.5 block text-sm font-medium text-text"
-                          >
+                          <label htmlFor="support-email" className="mb-1.5 block text-sm font-medium text-text">
                             Correo electrónico
                           </label>
                           <input
@@ -743,10 +795,7 @@ function OrientationPage() {
                         </div>
 
                         <div>
-                          <label
-                            htmlFor="support-message"
-                            className="mb-1.5 block text-sm font-medium text-text"
-                          >
+                          <label htmlFor="support-message" className="mb-1.5 block text-sm font-medium text-text">
                             ¿En qué podemos ayudarte?
                           </label>
                           <textarea

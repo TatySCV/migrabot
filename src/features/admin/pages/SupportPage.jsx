@@ -8,11 +8,20 @@ import {
   Clock3,
   CheckCircle2,
   MessageSquare,
+  Mail,
+  Copy,
+  Check,
 } from 'lucide-react'
 
 import AdminLayout from '../components/AdminLayout'
+import {
+  buildRequestConfirmationEmail,
+  buildRequestResponseEmail,
+} from '../../support/services/supportEmailTemplates'
 
 const STORAGE_KEY = 'migrabot_support_requests_v1'
+const REPLY_WINDOW_HOURS = 24
+const REPLY_WINDOW_MS = REPLY_WINDOW_HOURS * 60 * 60 * 1000
 
 const statuses = [
   { value: 'pending', label: 'Pendiente' },
@@ -40,28 +49,126 @@ function getRequests() {
   }
 }
 
-function formatDate(date) {
-  if (!date) return '—'
+function isUserMessage(message) {
+  const role = String(message?.role || '').toLowerCase()
+  const author = String(message?.author || '').toLowerCase()
 
-  const parsedDate = new Date(date)
-
-  if (Number.isNaN(parsedDate.getTime())) return '—'
-
-  return parsedDate.toLocaleDateString('es-CL')
+  return (
+    role === 'user' ||
+    role === 'citizen' ||
+    author.includes('solicitante') ||
+    author.includes('usuario')
+  )
 }
 
-function formatDateTime(date) {
-  if (!date) return '—'
-
-  const parsedDate = new Date(date)
-
-  if (Number.isNaN(parsedDate.getTime())) return '—'
-
-  return parsedDate.toLocaleString('es-CL')
+function getLastOperatorResponse(request) {
+  return (request?.responses || [])
+    .filter((message) => !isUserMessage(message))
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() -
+        new Date(a.createdAt).getTime()
+    )[0]
 }
 
-function getStatusLabel(status) {
-  return statuses.find((item) => item.value === status)?.label || 'Pendiente'
+function getReplyDeadline(request) {
+  if (request?.replyDeadline) {
+    const deadline = new Date(request.replyDeadline)
+
+    return Number.isNaN(deadline.getTime()) ? null : deadline
+  }
+
+  const lastResponse = getLastOperatorResponse(request)
+
+  if (!lastResponse?.createdAt) return null
+
+  const responseDate = new Date(lastResponse.createdAt)
+
+  if (Number.isNaN(responseDate.getTime())) return null
+
+  return new Date(responseDate.getTime() + REPLY_WINDOW_MS)
+}
+
+function EmailPreview({ title, email }) {
+  const [copied, setCopied] = useState(false)
+
+  if (!email) return null
+
+  const emailContent = [
+    `Para: ${email.to}`,
+    `Asunto: ${email.subject}`,
+    '',
+    email.text,
+  ].join('\n')
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(emailContent)
+      setCopied(true)
+
+      window.setTimeout(() => {
+        setCopied(false)
+      }, 2000)
+    } catch (error) {
+      console.error('No fue posible copiar el correo:', error)
+      window.alert('No fue posible copiar el borrador.')
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-border bg-white p-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2">
+          <Mail size={18} className="text-primary" />
+          <h4 className="text-sm font-semibold text-primary">
+            {title}
+          </h4>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="inline-flex items-center justify-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-primary transition hover:bg-background"
+        >
+          {copied ? <Check size={15} /> : <Copy size={15} />}
+          {copied ? 'Copiado' : 'Copiar borrador'}
+        </button>
+      </div>
+
+      <div className="mt-4 space-y-3">
+        <div>
+          <p className="text-xs font-medium text-text-muted">
+            Destinatario
+          </p>
+          <p className="mt-1 break-all text-sm text-text">
+            {email.to}
+          </p>
+        </div>
+
+        <div>
+          <p className="text-xs font-medium text-text-muted">
+            Asunto
+          </p>
+          <p className="mt-1 text-sm font-medium text-text">
+            {email.subject}
+          </p>
+        </div>
+
+        <div>
+          <p className="text-xs font-medium text-text-muted">
+            Contenido del correo
+          </p>
+          <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-background p-4 font-sans text-sm leading-relaxed text-text">
+            {email.text}
+          </pre>
+        </div>
+      </div>
+
+      <p className="mt-3 text-xs text-amber-700">
+        Borrador de demostración. Este correo todavía no ha sido enviado.
+      </p>
+    </div>
+  )
 }
 
 function SupportPage() {
@@ -95,6 +202,7 @@ function SupportPage() {
       const searchText = search.toLowerCase()
 
       const matchesSearch = [
+        request.trackingNumber,
         request.name,
         request.email,
         request.subject,
@@ -112,11 +220,6 @@ function SupportPage() {
     setAssignedTo(request.assignedTo || '')
   }
 
-  const closeRequest = () => {
-    setSelectedRequestId(null)
-    setReply('')
-  }
-
   const updateRequest = (id, changes) => {
     setRequests((current) =>
       current.map((request) =>
@@ -130,8 +233,30 @@ function SupportPage() {
   const handleStatusChange = (event) => {
     if (!selectedRequest) return
 
+    const newStatus = event.target.value
+    const now = new Date().toISOString()
+
+    if (newStatus === 'answered') {
+      // Una solicitud solo pasa a Respondida al registrar
+      // una respuesta real del equipo.
+      return
+    }
+
+    if (newStatus === 'closed') {
+      updateRequest(selectedRequest.id, {
+        status: 'closed',
+        replyDeadline: null,
+        closedAt: now,
+        closeReason: 'manually_closed',
+      })
+      return
+    }
+
     updateRequest(selectedRequest.id, {
-      status: event.target.value,
+      status: newStatus,
+      replyDeadline: null,
+      closedAt: null,
+      closeReason: null,
     })
   }
 
@@ -152,10 +277,22 @@ function SupportPage() {
 
     if (!selectedRequest || !reply.trim()) return
 
+    if (selectedRequest.status === 'closed') {
+      window.alert('Esta solicitud está cerrada y no admite nuevas respuestas.')
+      return
+    }
+
+    const now = new Date()
+    const createdAt = now.toISOString()
+    const replyDeadline = new Date(
+      now.getTime() + REPLY_WINDOW_MS
+    ).toISOString()
+
     const newResponse = {
-      id: `response-${Date.now()}`,
+      id: `message-${Date.now()}`,
+      role: 'admin',
       message: reply.trim(),
-      createdAt: new Date().toISOString(),
+      createdAt,
       author: 'Administrador',
     }
 
@@ -165,10 +302,31 @@ function SupportPage() {
         newResponse,
       ],
       status: 'answered',
+      replyDeadline,
+      closedAt: null,
+      closeReason: null,
+      lastOperatorResponseAt: createdAt,
     })
 
     setReply('')
   }
+
+  const confirmationEmail = selectedRequest?.trackingNumber
+    ? buildRequestConfirmationEmail(selectedRequest)
+    : null
+
+  const latestResponse = selectedRequest?.responses?.length
+    ? selectedRequest.responses[selectedRequest.responses.length - 1]
+    : null
+
+  const responseEmail =
+    selectedRequest && latestResponse && !isUserMessage(latestResponse)
+      ? buildRequestResponseEmail(selectedRequest, latestResponse)
+      : null
+
+  const currentDeadline = selectedRequest
+    ? getReplyDeadline(selectedRequest)
+    : null
 
   const statCards = [
     {
@@ -199,8 +357,7 @@ function SupportPage() {
 
   return (
     <AdminLayout>
-      <section className="min-w-0 space-y-6">
-        {/* Encabezado */}
+      <section className="space-y-6">
         <div>
           <h1 className="text-xl font-semibold text-primary">
             Solicitudes de atención
@@ -211,28 +368,24 @@ function SupportPage() {
           </p>
         </div>
 
-        {/* Indicadores */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {statCards.map((stat) => {
             const Icon = stat.icon
 
             return (
               <div
                 key={stat.label}
-                className="min-w-0 rounded-xl border border-border bg-white p-4 sm:p-5"
+                className="rounded-xl border border-border bg-white p-5"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between">
                   <p className="text-sm text-text-muted">
                     {stat.label}
                   </p>
 
-                  <Icon
-                    size={19}
-                    className={`shrink-0 ${stat.color}`}
-                  />
+                  <Icon size={20} className={stat.color} />
                 </div>
 
-                <p className="mt-2 text-2xl font-semibold text-primary sm:mt-3 sm:text-3xl">
+                <p className="mt-3 text-3xl font-semibold text-primary">
                   {stat.value}
                 </p>
               </div>
@@ -240,10 +393,8 @@ function SupportPage() {
           })}
         </div>
 
-        {/* Bandeja de solicitudes */}
-        <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-white">
-          {/* Encabezado y filtros */}
-          <div className="flex flex-col gap-4 border-b border-border p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="rounded-xl border border-border bg-white">
+          <div className="flex flex-col gap-4 border-b border-border p-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="font-semibold text-primary">
                 Bandeja de solicitudes
@@ -254,8 +405,8 @@ function SupportPage() {
               </p>
             </div>
 
-            <div className="flex min-w-0 flex-col gap-3 sm:flex-row">
-              <div className="relative min-w-0 flex-1">
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="relative">
                 <Search
                   size={17}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
@@ -266,14 +417,14 @@ function SupportPage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Buscar solicitud..."
-                  className="w-full min-w-0 rounded-lg border border-border py-3 pl-9 pr-3 text-sm outline-none focus:border-primary sm:w-64"
+                  className="w-full rounded-lg border border-border py-2.5 pl-9 pr-3 text-sm outline-none focus:border-primary sm:w-64"
                 />
               </div>
 
               <select
                 value={statusFilter}
                 onChange={(event) => setStatusFilter(event.target.value)}
-                className="w-full min-w-0 rounded-lg border border-border bg-white px-3 py-3 text-sm outline-none focus:border-primary sm:w-auto"
+                className="rounded-lg border border-border bg-white px-3 py-2.5 text-sm outline-none focus:border-primary"
               >
                 <option value="all">Todos los estados</option>
 
@@ -286,152 +437,79 @@ function SupportPage() {
             </div>
           </div>
 
-          {/* Resultados */}
           {filteredRequests.length > 0 ? (
-            <>
-              {/* Vista móvil: tarjetas */}
-              <div className="grid gap-3 p-4 lg:hidden">
-                {filteredRequests.map((request) => (
-                  <article
-                    key={request.id}
-                    className="min-w-0 rounded-xl border border-border p-4"
-                  >
-                    <div className="flex min-w-0 items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="break-words font-semibold text-primary">
-                          {request.name || 'Sin nombre'}
-                        </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[850px] text-left text-sm">
+                <thead className="border-b border-border bg-background text-text-muted">
+                  <tr>
+                    <th className="px-5 py-4 font-medium">Seguimiento</th>
+                    <th className="px-5 py-4 font-medium">Solicitante</th>
+                    <th className="px-5 py-4 font-medium">Asunto</th>
+                    <th className="px-5 py-4 font-medium">Fecha</th>
+                    <th className="px-5 py-4 font-medium">Responsable</th>
+                    <th className="px-5 py-4 font-medium">Estado</th>
+                    <th className="px-5 py-4 text-right font-medium">Acciones</th>
+                  </tr>
+                </thead>
 
-                        <p className="mt-1 break-all text-xs text-text-muted">
-                          {request.email || 'Sin correo'}
+                <tbody className="divide-y divide-border">
+                  {filteredRequests.map((request) => (
+                    <tr key={request.id} className="hover:bg-background/60">
+                      <td className="px-5 py-4 font-medium text-primary">
+                        {request.trackingNumber || '—'}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <p className="font-medium text-primary">
+                          {request.name}
                         </p>
-                      </div>
 
-                      <span
-                        className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
-                          statusStyles[request.status] || statusStyles.pending
-                        }`}
-                      >
-                        {getStatusLabel(request.status)}
-                      </span>
-                    </div>
-
-                    <div className="mt-4 space-y-3 border-t border-border pt-3">
-                      <div>
-                        <p className="text-xs text-text-muted">
-                          Asunto
+                        <p className="mt-1 text-xs text-text-muted">
+                          {request.email}
                         </p>
-                        <p className="mt-1 break-words text-sm text-text">
-                          {request.subject || 'Sin asunto'}
-                        </p>
-                      </div>
+                      </td>
 
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="min-w-0">
-                          <p className="text-xs text-text-muted">
-                            Fecha
-                          </p>
-                          <p className="mt-1 text-sm text-text">
-                            {formatDate(request.createdAt)}
-                          </p>
-                        </div>
+                      <td className="px-5 py-4 text-text">
+                        {request.subject}
+                      </td>
 
-                        <div className="min-w-0">
-                          <p className="text-xs text-text-muted">
-                            Responsable
-                          </p>
-                          <p className="mt-1 break-words text-sm text-text">
-                            {request.assignedTo || 'Sin asignar'}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
+                      <td className="px-5 py-4 text-text-muted">
+                        {request.createdAt
+                          ? new Date(request.createdAt).toLocaleDateString('es-CL')
+                          : '—'}
+                      </td>
 
-                    <div className="mt-4 border-t border-border pt-3">
-                      <button
-                        type="button"
-                        onClick={() => openRequest(request)}
-                        className="flex w-full items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-primary transition hover:bg-blue-50"
-                      >
-                        <Eye size={17} />
-                        Ver solicitud
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
+                      <td className="px-5 py-4 text-text-muted">
+                        {request.assignedTo || 'Sin asignar'}
+                      </td>
 
-              {/* Vista escritorio: tabla */}
-              <div className="hidden overflow-x-auto lg:block">
-                <table className="w-full min-w-[800px] text-left text-sm">
-                  <thead className="border-b border-border bg-background text-text-muted">
-                    <tr>
-                      <th className="px-5 py-4 font-medium">Solicitante</th>
-                      <th className="px-5 py-4 font-medium">Asunto</th>
-                      <th className="px-5 py-4 font-medium">Fecha</th>
-                      <th className="px-5 py-4 font-medium">Responsable</th>
-                      <th className="px-5 py-4 font-medium">Estado</th>
-                      <th className="px-5 py-4 text-right font-medium">Acciones</th>
+                      <td className="px-5 py-4">
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyles[request.status] || statusStyles.pending}`}
+                        >
+                          {statuses.find(
+                            (status) => status.value === request.status
+                          )?.label || 'Pendiente'}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openRequest(request)}
+                          title="Ver solicitud"
+                          className="rounded-lg p-2 text-text-muted hover:bg-blue-50 hover:text-blue-700"
+                        >
+                          <Eye size={18} />
+                        </button>
+                      </td>
                     </tr>
-                  </thead>
-
-                  <tbody className="divide-y divide-border">
-                    {filteredRequests.map((request) => (
-                      <tr
-                        key={request.id}
-                        className="transition hover:bg-background/60"
-                      >
-                        <td className="px-5 py-4">
-                          <p className="font-medium text-primary">
-                            {request.name}
-                          </p>
-
-                          <p className="mt-1 text-xs text-text-muted">
-                            {request.email}
-                          </p>
-                        </td>
-
-                        <td className="px-5 py-4 text-text">
-                          {request.subject}
-                        </td>
-
-                        <td className="whitespace-nowrap px-5 py-4 text-text-muted">
-                          {formatDate(request.createdAt)}
-                        </td>
-
-                        <td className="px-5 py-4 text-text-muted">
-                          {request.assignedTo || 'Sin asignar'}
-                        </td>
-
-                        <td className="px-5 py-4">
-                          <span
-                            className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${
-                              statusStyles[request.status] || statusStyles.pending
-                            }`}
-                          >
-                            {getStatusLabel(request.status)}
-                          </span>
-                        </td>
-
-                        <td className="px-5 py-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => openRequest(request)}
-                            title="Ver solicitud"
-                            aria-label={`Ver solicitud de ${request.name}`}
-                            className="rounded-lg p-2 text-text-muted transition hover:bg-blue-50 hover:text-blue-700"
-                          >
-                            <Eye size={18} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
-            <div className="flex min-h-[300px] flex-col items-center justify-center px-6 py-16 text-center sm:min-h-[380px]">
+            <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
               <div className="rounded-full bg-background p-4">
                 <Inbox size={30} className="text-text-muted" />
               </div>
@@ -442,7 +520,7 @@ function SupportPage() {
                   : 'No encontramos solicitudes'}
               </h3>
 
-              <p className="mt-2 max-w-md text-sm leading-relaxed text-text-muted">
+              <p className="mt-2 max-w-md text-sm text-text-muted">
                 {requests.length === 0
                   ? 'Cuando una persona solicite atención desde Migrabot, su caso aparecerá aquí.'
                   : 'Prueba cambiando los filtros o el término de búsqueda.'}
@@ -451,60 +529,54 @@ function SupportPage() {
           )}
         </div>
 
-        {/* Detalle de solicitud */}
         {selectedRequest && (
           <div className="fixed inset-0 z-50 flex justify-end bg-black/40">
             <button
               type="button"
               aria-label="Cerrar detalle"
-              onClick={closeRequest}
+              onClick={() => setSelectedRequestId(null)}
               className="absolute inset-0 cursor-default"
             />
 
             <aside className="relative flex h-full w-full max-w-2xl flex-col overflow-y-auto bg-white shadow-xl">
-              {/* Encabezado del panel */}
-              <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-white p-4 sm:p-5">
-                <div className="min-w-0">
+              <div className="flex items-center justify-between border-b border-border p-5">
+                <div>
                   <h2 className="text-lg font-semibold text-primary">
                     Detalle de solicitud
                   </h2>
 
-                  <p className="mt-1 break-all text-xs text-text-muted">
-                    {selectedRequest.id}
+                  <p className="mt-1 text-xs text-text-muted">
+                    {selectedRequest.trackingNumber || selectedRequest.id}
                   </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={closeRequest}
-                  className="shrink-0 rounded-lg p-2 text-text-muted hover:bg-background"
+                  onClick={() => setSelectedRequestId(null)}
+                  className="rounded-lg p-2 text-text-muted hover:bg-background"
                   aria-label="Cerrar"
                 >
                   <X size={20} />
                 </button>
               </div>
 
-              <div className="flex-1 space-y-6 p-4 sm:p-5">
-                {/* Información del solicitante */}
+              <div className="flex-1 space-y-6 p-5">
                 <section>
                   <h3 className="mb-3 font-semibold text-primary">
                     Información del solicitante
                   </h3>
 
-                  <div className="space-y-2 break-words text-sm">
+                  <div className="space-y-2 text-sm">
+                    <p><strong>Nombre:</strong> {selectedRequest.name}</p>
+                    <p><strong>Correo:</strong> {selectedRequest.email}</p>
+                    <p><strong>Asunto:</strong> {selectedRequest.subject}</p>
                     <p>
-                      <strong>Nombre:</strong> {selectedRequest.name}
-                    </p>
-                    <p className="break-all">
-                      <strong>Correo:</strong> {selectedRequest.email}
-                    </p>
-                    <p>
-                      <strong>Asunto:</strong> {selectedRequest.subject}
+                      <strong>Número de seguimiento:</strong>{' '}
+                      {selectedRequest.trackingNumber || 'No disponible'}
                     </p>
                   </div>
                 </section>
 
-                {/* Mensaje */}
                 <section>
                   <h3 className="mb-2 font-semibold text-primary">
                     Mensaje
@@ -515,7 +587,6 @@ function SupportPage() {
                   </div>
                 </section>
 
-                {/* Gestión */}
                 <section className="space-y-3">
                   <h3 className="font-semibold text-primary">
                     Gestión de la solicitud
@@ -529,14 +600,22 @@ function SupportPage() {
                     <select
                       value={selectedRequest.status}
                       onChange={handleStatusChange}
-                      className="w-full rounded-lg border border-border bg-white px-3 py-3 text-sm outline-none focus:border-primary"
+                      className="w-full rounded-lg border border-border bg-white px-3 py-2.5 text-sm"
                     >
                       {statuses.map((status) => (
-                        <option key={status.value} value={status.value}>
+                        <option
+                          key={status.value}
+                          value={status.value}
+                          disabled={status.value === 'answered'}
+                        >
                           {status.label}
                         </option>
                       ))}
                     </select>
+
+                    <p className="mt-2 text-xs text-text-muted">
+                      Para marcar una solicitud como respondida, registra una respuesta al solicitante.
+                    </p>
                   </div>
 
                   <div>
@@ -544,26 +623,39 @@ function SupportPage() {
                       Responsable
                     </label>
 
-                    <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="flex gap-2">
                       <input
                         value={assignedTo}
                         onChange={handleAssignmentChange}
                         placeholder="Nombre del administrador"
-                        className="min-w-0 flex-1 rounded-lg border border-border px-3 py-3 text-sm outline-none focus:border-primary"
+                        className="min-w-0 flex-1 rounded-lg border border-border px-3 py-2.5 text-sm"
                       />
 
                       <button
                         type="button"
                         onClick={saveAssignment}
-                        className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-primary-light sm:w-auto"
+                        className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light"
                       >
                         Asignar
                       </button>
                     </div>
                   </div>
+
+                  {selectedRequest.status === 'answered' && currentDeadline && (
+                    <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+                      <p className="font-semibold">
+                        Plazo de contestación
+                      </p>
+                      <p className="mt-1">
+                        {currentDeadline.toLocaleString('es-CL')}
+                      </p>
+                      <p className="mt-1 text-xs">
+                        El solicitante dispone de 24 horas desde la última respuesta del equipo.
+                      </p>
+                    </div>
+                  )}
                 </section>
 
-                {/* Historial de respuestas */}
                 <section>
                   <h3 className="mb-3 font-semibold text-primary">
                     Historial de respuestas
@@ -573,7 +665,7 @@ function SupportPage() {
                     {(selectedRequest.responses || []).map((response) => (
                       <div
                         key={response.id}
-                        className="min-w-0 rounded-lg border border-border p-4"
+                        className="rounded-lg border border-border p-4"
                       >
                         <p className="text-xs font-medium text-primary">
                           {response.author || 'Administrador'}
@@ -584,7 +676,7 @@ function SupportPage() {
                         </p>
 
                         <p className="mt-2 text-xs text-text-muted">
-                          {formatDateTime(response.createdAt)}
+                          {new Date(response.createdAt).toLocaleString('es-CL')}
                         </p>
                       </div>
                     ))}
@@ -597,38 +689,85 @@ function SupportPage() {
                   </div>
                 </section>
 
-                {/* Registrar respuesta */}
-                <form onSubmit={handleReply} className="space-y-3">
-                  <label
-                    htmlFor="support-reply"
-                    className="block text-sm font-medium text-text"
-                  >
-                    Registrar respuesta
-                  </label>
+                {selectedRequest.status !== 'closed' && (
+                  <form onSubmit={handleReply} className="space-y-3">
+                    <label
+                      htmlFor="support-reply"
+                      className="block text-sm font-medium text-text"
+                    >
+                      Registrar respuesta
+                    </label>
 
-                  <textarea
-                    id="support-reply"
-                    value={reply}
-                    onChange={(event) => setReply(event.target.value)}
-                    rows={4}
-                    required
-                    placeholder="Escribe la respuesta..."
-                    className="w-full resize-y rounded-lg border border-border px-3 py-3 text-sm outline-none focus:border-primary"
-                  />
+                    <textarea
+                      id="support-reply"
+                      value={reply}
+                      onChange={(event) => setReply(event.target.value)}
+                      rows={4}
+                      required
+                      placeholder="Escribe la respuesta..."
+                      className="w-full resize-y rounded-lg border border-border px-3 py-3 text-sm outline-none focus:border-primary"
+                    />
 
-                  <button
-                    type="submit"
-                    disabled={!reply.trim()}
-                    className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Registrar respuesta
-                  </button>
+                    <button
+                      type="submit"
+                      disabled={!reply.trim()}
+                      className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-white hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Registrar respuesta
+                    </button>
 
-                  <p className="text-xs leading-relaxed text-text-muted">
-                    Esta acción registra una respuesta en el historial local.
-                    Todavía no envía correos electrónicos al solicitante.
-                  </p>
-                </form>
+                    <p className="text-xs text-text-muted">
+                      La respuesta se guarda en el historial y queda disponible
+                      para la consulta pública. Se inicia un nuevo plazo de 24 horas.
+                      No se envía ningún correo.
+                    </p>
+                  </form>
+                )}
+
+                {selectedRequest.status === 'closed' && (
+                  <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+                    Esta solicitud está cerrada. No admite nuevas respuestas ni contestaciones.
+                  </div>
+                )}
+
+                <section className="space-y-4 border-t border-border pt-5">
+                  <div>
+                    <h3 className="font-semibold text-primary">
+                      Plantillas de correo
+                    </h3>
+
+                    <p className="mt-1 text-xs leading-relaxed text-text-muted">
+                      Vista previa de los mensajes que se utilizarán cuando
+                      se habilite el servicio de correo.
+                    </p>
+                  </div>
+
+                  {confirmationEmail ? (
+                    <EmailPreview
+                      title="Confirmación de recepción"
+                      email={confirmationEmail}
+                    />
+                  ) : (
+                    <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                      Esta solicitud no tiene número de seguimiento. No se
+                      puede generar la plantilla de confirmación.
+                    </p>
+                  )}
+
+                  {responseEmail && (
+                    <EmailPreview
+                      title="Notificación de respuesta"
+                      email={responseEmail}
+                    />
+                  )}
+
+                  {!responseEmail && (
+                    <p className="rounded-lg bg-background p-3 text-sm text-text-muted">
+                      La plantilla de respuesta estará disponible cuando
+                      registres una respuesta para esta solicitud.
+                    </p>
+                  )}
+                </section>
               </div>
             </aside>
           </div>

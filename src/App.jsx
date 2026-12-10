@@ -1,3 +1,4 @@
+
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 
 import { AuthProvider } from './features/auth/context/AuthContext'
@@ -6,7 +7,9 @@ import ProtectedRoute from './features/auth/components/ProtectedRoute'
 import HomePage from './features/home/HomePage'
 import LoginPage from './features/auth/pages/LoginPage'
 import UpdatePasswordPage from './features/auth/pages/UpdatePasswordPage'
+
 import OrientationPage from './features/orientation/pages/OrientationPage'
+import SupportTrackingPage from './features/support/pages/SupportTrackingPage'
 
 import AdminPage from './features/admin/AdminPage'
 import FlowsPage from './features/admin/pages/FlowsPage'
@@ -18,20 +21,42 @@ function App() {
     <AuthProvider>
       <BrowserRouter basename={import.meta.env.BASE_URL}>
         <Routes>
-          {/* Acceso público */}
-          <Route path="/" element={<HomePage />} />
-          <Route path="/login" element={<LoginPage />} />
+          {/* =========================
+              RUTAS PÚBLICAS
+          ========================= */}
+
+          {/* Página principal */}
+          <Route
+            path="/"
+            element={<HomePage />}
+          />
+
+          {/* Chatbot de orientación */}
+          <Route
+            path="/orientacion/:flowId"
+            element={<OrientationPage />}
+          />
+
+          {/* Consulta de solicitudes */}
+          <Route
+            path="/consultar-solicitud"
+            element={<SupportTrackingPage />}
+          />
+
+          {/* Autenticación */}
+          <Route
+            path="/login"
+            element={<LoginPage />}
+          />
 
           <Route
             path="/update-password"
             element={<UpdatePasswordPage />}
           />
 
-          {/* Orientaciones públicas */}
-          <Route
-            path="/orientacion/:flowId"
-            element={<OrientationPage />}
-          />
+          {/* =========================
+              PANEL DE ADMINISTRACIÓN
+          ========================= */}
 
           {/* Resumen: todos los roles */}
           <Route
@@ -77,7 +102,10 @@ function App() {
             }
           />
 
-          {/* Rutas desconocidas */}
+          {/* =========================
+              RUTA NO ENCONTRADA
+          ========================= */}
+
           <Route
             path="*"
             element={<Navigate to="/" replace />}
